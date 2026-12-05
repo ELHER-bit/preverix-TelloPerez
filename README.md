@@ -1,8 +1,14 @@
-# PREVERIX
+# PREVERIX — Motor de inteligencia comercial B2B
 
-**Nombre del trabajo:** PREVERIX — PMV de localización de cargos y canales oficiales
+**Especificación y diseño del PMV** · Reto PREVERIX · Día 2
 
-**Autor:** Tello Pérez Elher Andres (trabajo individual)
+| | |
+|---|---|
+| **Universidad** | Universidad Nacional de Cañete |
+| **Escuela** | Escuela Profesional de Ingeniería de Sistemas |
+| **Asignatura** | Inteligencia Artificial · VI ciclo · 2026-II |
+| **Docente** | Dra. Amanda Durán Carhuamaca |
+| **Estudiante** | Tello Perez Elher Andres |
 
 PREVERIX ayuda a un proveedor a ubicar con evidencia verificable los cargos y canales oficiales de una empresa cliente.
 El PMV parte de la organización Minera Las Bambas y de una oferta de productos FRP/PRFV.

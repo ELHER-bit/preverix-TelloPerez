@@ -21,14 +21,20 @@ No se eliminarán filas históricas ni se actualizarán sus campos principales p
 
 ```mermaid
 flowchart LR
-    original["Afirmación versión 1<br/>vigente"]
-    correct["Nueva afirmación versión 2"]
-    history["Afirmación versión 1<br/>histórico"]
+    original["Versión 1<br/>vigente"]
+    correct["Versión 2<br/>nueva"]
+    history["Versión 1<br/>histórico"]
 
-    original -->|corrección| history
-    original -->|clonar datos corregidos| correct
-    correct -->|nueva corrección| history2["Afirmación versión 2<br/>histórico"]
+    original -->|Corregir| history
+    original -->|Copiar dato| correct
+    correct -->|Corregir| history2["Versión 2<br/>histórico"]
 ```
+
+| Nodo | Estado |
+|---|---|
+| Versión 1 | Registro vigente antes de la corrección. |
+| Versión 2 | Nueva fila creada para el dato corregido. |
+| Histórico | Fila anterior conservada sin sobrescritura. |
 
 ## Alternativas descartadas
 

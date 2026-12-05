@@ -20,18 +20,26 @@ Ambos controles son obligatorios. El evento de rechazo se guardará en auditorí
 
 ```mermaid
 flowchart LR
-    input["Afirmación propuesta"]
-    app["Validación PHP"]
-    db["Restricción MySQL FK"]
-    save["Afirmación registrada"]
-    reject["Log de rechazo"]
+    input["Afirmación"]
+    app["PHP<br/>Validación"]
+    db["MySQL<br/>FK"]
+    save["Registrada"]
+    reject["Rechazo"]
 
     input --> app
-    app -->|válida| db
-    app -->|inválida| reject
-    db -->|integridad confirmada| save
-    db -->|fuente inexistente| reject
+    app -->|Válida| db
+    app -->|Inválida| reject
+    db -->|FK confirmada| save
+    db -->|Sin fuente| reject
 ```
+
+| Nodo | Responsabilidad |
+|---|---|
+| Afirmación | Entrada propuesta que debe tener fuente. |
+| PHP | Valida campos y registra el rechazo. |
+| MySQL | Exige una clave foránea a una fuente existente. |
+| Registrada | Resultado válido guardado. |
+| Rechazo | Evento registrado sin modificar el directorio. |
 
 ## Alternativas descartadas
 

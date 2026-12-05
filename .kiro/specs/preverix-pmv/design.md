@@ -1,49 +1,64 @@
 # Diseño
 
-## 8.1 Arquitectura
+## 5.1 Arquitectura
 
 ### C4 nivel 1: contexto
 
 ```mermaid
 flowchart TB
-    user["Usuario<br/>[Persona]<br/>Responsable comercial B2B"]
-    preverix["PREVERIX<br/>[Sistema de software]<br/>Ubica cargos y canales oficiales con evidencia"]
-    official["Fuentes oficiales<br/>[Sistema externo]<br/>Texto institucional pegado por el usuario"]
-    gemini["Gemini<br/>[Sistema externo]<br/>API con salida JSON estructurada"]
+    user["Usuario<br/>[Persona]<br/>Responsable B2B"]
+    preverix["PREVERIX<br/>[Sistema]"]
+    official["Fuentes oficiales<br/>[Sistema externo]"]
+    gemini["Gemini<br/>[Sistema externo]"]
 
-    user -->|"Pega fuentes, registra datos y consulta reportes"| preverix
-    preverix -->|"Entrega texto pegado"| gemini
-    gemini -->|"Devuelve JSON validado"| preverix
-    user -->|"Aporta texto público"| official
-    official -->|"Texto oficial disponible para pegar"| user
+    user -->|"Pega fuentes"| preverix
+    preverix -->|"Envía texto"| gemini
+    gemini -->|"Devuelve JSON"| preverix
+    user -->|"Aporta texto"| official
+    official -->|"Fuente pegable"| user
 ```
+
+| Nodo | Descripción completa |
+|---|---|
+| Usuario | Responsable comercial B2B que registra datos y consulta reportes. |
+| PREVERIX | Sistema que ubica cargos y canales oficiales con evidencia. |
+| Fuentes oficiales | Texto institucional público pegado por el usuario. |
+| Gemini | API externa con salida JSON estructurada. |
 
 ### C4 nivel 2: contenedores
 
 ```mermaid
 flowchart TB
     subgraph boundary["PREVERIX"]
-        web["Aplicación web PHP<br/>[Contenedor: PHP/XAMPP]<br/>Presenta expediente, directorio y reportes"]
-        db["Base de datos MySQL<br/>[Contenedor: MySQL]<br/>Almacena entidades, versiones y auditoría"]
-        ia["Servicio de IA<br/>[Contenedor: API Gemini]<br/>Extrae afirmaciones y produce JSON"]
-        mcp["Servidor MCP<br/>[Contenedor: Python]<br/>Expone consultas de solo lectura"]
-        n8n["Orquestador n8n<br/>[Contenedor: n8n]<br/>Coordina auditoría y reintentos"]
+        web["App PHP<br/>[Contenedor: PHP/XAMPP]"]
+        db["MySQL<br/>[Contenedor: MySQL]"]
+        ia["Servicio IA<br/>[Contenedor: Gemini]"]
+        mcp["MCP<br/>[Contenedor: Python]"]
+        n8n["n8n<br/>[Contenedor: n8n]"]
     end
 
-    user["Responsable comercial B2B<br/>[Usuario]"]
+    user["Responsable B2B<br/>[Usuario]"]
     gemini["Gemini API<br/>[Sistema externo]"]
 
-    user -->|"Usa HTML/CSS/JavaScript"| web
-    web -->|"CRUD PHP/MySQL"| db
-    web -->|"Inicia extracción con texto pegado"| ia
+    user -->|"Usa la app"| web
+    web -->|"Lee y escribe"| db
+    web -->|"Envía texto"| ia
     ia -->|"HTTPS JSON"| gemini
-    ia -->|"Guarda resultado validado"| db
-    n8n -->|"Consulta celdas y afirmaciones"| db
-    n8n -->|"Entrega vacíos y conflictos"| web
-    web -->|"Solicita datos al agente"| mcp
-    mcp -->|"SELECT SQL de solo lectura"| db
-    mcp -->|"Contexto consultable"| ia
+    ia -->|"Guarda JSON"| db
+    n8n -->|"Consulta matriz"| db
+    n8n -->|"Entrega vacíos"| web
+    web -->|"Consulta agente"| mcp
+    mcp -->|"SELECT"| db
+    mcp -->|"Da contexto"| ia
 ```
+
+| Contenedor | Responsabilidad completa |
+|---|---|
+| App PHP | Presenta expediente, directorio y reportes en PHP/XAMPP con HTML, CSS y JavaScript. |
+| MySQL | Almacena entidades, fuentes, versiones y auditoría. |
+| Servicio IA | Extrae afirmaciones y produce JSON mediante Gemini. |
+| MCP | Expone consultas de solo lectura a Python. |
+| n8n | Coordina auditoría y reintentos. |
 
 ### Flujo principal
 
@@ -86,7 +101,7 @@ sequenceDiagram
 | Servidor MCP | Python, operaciones SELECT | Consultar datos al Agente estratega sin permitir escritura. | Agente estratega |
 | Orquestador n8n | n8n | Ejecutar revisión de matriz, reintentos y publicación parcial. | Aplicación PHP |
 
-## 8.2 Modelo de datos
+## 5.2 Modelo de datos
 
 ### Diagrama entidad–relación
 
@@ -308,7 +323,7 @@ stateDiagram-v2
 | Evidencia | Confirmado por el cliente; Declarado por el profesional; Corroborado por fuentes independientes; Reportado por tercero; Sugerido por PREVERIX; Pendiente o en conflicto; Validado por el usuario |
 | Vigencia | vigente con evidencia; vigencia pendiente; histórico |
 
-## 8.3 Contratos de los tres componentes de IA
+## 5.3 Contratos de los tres componentes de IA
 
 ### Extractor
 
@@ -505,7 +520,7 @@ stateDiagram-v2
 
 Todas las herramientas ejecutan únicamente consultas `SELECT` y nunca exponen columnas de correo o teléfono personal.
 
-## 8.4 Pantallas
+## 5.4 Pantallas
 
 | Pantalla | Propósito | Componente | Requisitos | Datos que muestra |
 |---|---|---|---|---|
@@ -521,13 +536,13 @@ Todas las herramientas ejecutan únicamente consultas `SELECT` y nunca exponen c
 
 ```mermaid
 flowchart LR
-    inicio["Inicio y expediente"]
-    fuente["Registro de fuente y extracción"]
-    evidencias["Evidencias y verificaciones"]
-    directorio["Directorio y mapa"]
-    auditor["Auditor de matriz"]
+    inicio["Expediente"]
+    fuente["Fuente y extracción"]
+    evidencias["Evidencias"]
+    directorio["Directorio"]
+    auditor["Auditor"]
     plan["Plan R01"]
-    exportacion["Exportación de reporte"]
+    exportacion["Reporte"]
 
     inicio --> fuente
     inicio --> directorio
@@ -539,6 +554,15 @@ flowchart LR
     directorio --> plan
     plan --> exportacion
 ```
+
+| Nodo | Destino siguiente |
+|---|---|
+| Expediente | Fuente y extracción o Directorio. |
+| Fuente y extracción | Evidencias. |
+| Evidencias | Directorio o Auditor. |
+| Directorio | Auditor o Plan R01. |
+| Auditor | Plan R01. |
+| Plan R01 | Reporte descargable. |
 
 ### Esquema de la pantalla principal
 
@@ -552,7 +576,7 @@ flowchart LR
 | Alertas obligatorias | Resultado parcial, fuente faltante, conflicto visible y aviso de no exhaustividad. |
 | Pie trazable | Fecha de consulta, fecha del dato, versión, fuente y nombre de la sección. |
 
-## 8.5 Trazabilidad interna
+## 5.5 Trazabilidad interna
 
 | Invariante | Elemento de design.md que lo hace cumplir |
 |---|---|
