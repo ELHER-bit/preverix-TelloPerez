@@ -1,0 +1,13 @@
+.env
+.env.*
+vendor/
+node_modules/
+*.log
+*.sql.bak
+xampp/
+xampp_temp/
+tmp/
+.DS_Store
+Thumbs.db
+__pycache__/
+.venv/
