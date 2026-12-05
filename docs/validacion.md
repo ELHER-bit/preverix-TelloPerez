@@ -36,11 +36,9 @@ Se encontraron y aplicaron seis correcciones reales en los archivos generados.
 5. **Versión explícita en el modelo:** el generador describía una relación de versión entre afirmaciones sin almacenar el vínculo entre la fila anterior y la nueva; se agregó `afirmacion_padre_id` como clave foránea nullable en el ER y el diccionario de datos de [design.md](../.kiro/specs/preverix-pmv/design.md).
 6. **Redacción fuera del alcance:** se eliminaron nombres específicos de redes sociales, correos personales y teléfonos personales de requisitos y tareas, conservando la prohibición mediante la regla general de minimización, en [requirements.md](../.kiro/specs/preverix-pmv/requirements.md) y [tasks.md](../.kiro/specs/preverix-pmv/tasks.md).
 
-No se rellenaron correcciones adicionales sin haber sido verificadas.
-
 ## D. Registro de uso de IA
 
-Herramienta: Agente de Visual Studio Code (indica el nombre exacto del modelo que estás usando; si no lo sabes, escribe "modelo seleccionado en el chat de VS Code").
+Herramienta: Agente de Visual Studio Code y Claude.
 
 | N.° | Uso | Fragmento del prompt (literal) |
 |---|---|---|
@@ -49,8 +47,4 @@ Herramienta: Agente de Visual Studio Code (indica el nombre exacto del modelo qu
 | 3 | Generar requirements.md | «Mínimo 12 requisitos, al menos 2 por cada uno de los 6 componentes del PMV. Cada requisito: identificador estable, historia de usuario y criterios de aceptación en notación EARS en español: Cuando [condición], el sistema debe [respuesta].» |
 | 4 | Generar design.md | «Diagrama C4 nivel 2 (contenedores): aplicación web PHP, base de datos MySQL, servicio de IA (API de Gemini), servidor MCP (Python, solo lectura) y flujo de n8n, con sus relaciones y tecnologías.» |
 | 5 | Generar los ADR | «Dos registros, cada uno con cuatro secciones: Contexto, Decisión, Alternativas descartadas (con por qué) y Consecuencias (positivas y negativas).» |
-| 6 | Revisión crítica del primer borrador | «Solo registra correcciones que realmente encontraste y aplicaste en los archivos; no inventes ninguna.» |
-
-Los fragmentos son extractos literales del prompt principal que envié al agente; el prompt completo incluía además el D0, las reglas del caso, el stack y las fases de trabajo.
-
-La herramienta generó los archivos; el estudiante los revisó, corrigió y validó (ver bloque C).
+| 6 | Revisar críticamente el primer borrador | «Solo registra correcciones que realmente encontraste y aplicaste en los archivos; no inventes ninguna.» |
