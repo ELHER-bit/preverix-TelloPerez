@@ -40,7 +40,7 @@ Se encontraron y aplicaron seis correcciones reales en los archivos generados.
 
 Herramienta: Agente de Visual Studio Code y Claude.
 
-| N.° | Uso | Fragmento del prompt (literal) |
+| N.° | Uso | Prompt |
 |---|---|---|
 | 1 | Definir el rol y los límites del trabajo | «Eres un ingeniero de software que redacta la especificación completa de un producto. Trabajas dentro de la carpeta abierta (raíz del repositorio preverix-TelloPerez). Redacta todo en español. Entregas únicamente la especificación: no escribes código de la aplicación ni ejecutas tareas.» |
 | 2 | Controlar el alcance y el stack | «No propongas ni uses tecnologías distintas a las de la sección 4. No agregues requisitos, pantallas ni tareas sobre lo que está fuera del alcance.» |
