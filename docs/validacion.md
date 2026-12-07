@@ -48,3 +48,8 @@ Herramienta: Agente de Visual Studio Code y Claude.
 | 4 | Generar design.md | «Diagrama C4 nivel 2 (contenedores): aplicación web PHP, base de datos MySQL, servicio de IA (API de Gemini), servidor MCP (Python, solo lectura) y flujo de n8n, con sus relaciones y tecnologías.» |
 | 5 | Generar los ADR | «Dos registros, cada uno con cuatro secciones: Contexto, Decisión, Alternativas descartadas (con por qué) y Consecuencias (positivas y negativas).» |
 | 6 | Revisar críticamente el primer borrador | «Solo registra correcciones que realmente encontraste y aplicaste en los archivos; no inventes ninguna.» |
+
+## E. Bitácora de implementación de P1
+
+- **Ficha de expediente (R-09):** implementada en `app/expediente.php`, con creación, edición, validación en navegador y servidor, y guardado mediante PDO.
+- **R-10 parcial en P1:** profundidad, modo y formato se pueden definir al crear un expediente y son de solo lectura al editarlo. Su cambio con historial queda pendiente porque el esquema actual no almacena versiones de decisiones. La aplicación conserva esos tres valores durante las ediciones; no se modificaron `database/schema.sql` ni `database/seed.sql`.

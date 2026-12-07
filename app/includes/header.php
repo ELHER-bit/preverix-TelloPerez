@@ -1,0 +1,26 @@
+<?php
+require_once __DIR__ . '/functions.php';
+
+$pageTitle = isset($pageTitle) ? (string) $pageTitle : 'PREVERIX';
+$activePage = isset($activePage) ? (string) $activePage : '';
+?>
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?= h($pageTitle) ?> | PREVERIX</title>
+    <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="site-header">
+    <a class="brand" href="index.php">PREVERIX</a>
+    <nav aria-label="Navegación principal">
+        <a href="expediente.php"<?= $activePage === 'expediente' ? ' aria-current="page"' : '' ?>>Expediente</a>
+        <a href="directorio.php"<?= $activePage === 'directorio' ? ' aria-current="page"' : '' ?>>Directorio</a>
+        <a href="detalle.php"<?= $activePage === 'detalle' ? ' aria-current="page"' : '' ?>>Detalle</a>
+        <a href="afirmacion.php"<?= $activePage === 'afirmacion' ? ' aria-current="page"' : '' ?>>Afirmaciones</a>
+    </nav>
+</header>
+<main class="container">
+    <h1><?= h($pageTitle) ?></h1>
