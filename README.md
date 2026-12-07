@@ -37,19 +37,57 @@ El resultado conserva trazabilidad, estados de evidencia y vigencia, sin declara
 
 ## Instalación
 
-1. **Requisitos:** instala XAMPP con Apache y MySQL (MariaDB también es compatible).
-2. Copia la carpeta del proyecto como `preverix-TelloPerez` dentro de `htdocs` (por ejemplo, `C:\xampp\htdocs\preverix-TelloPerez`).
-3. Abre el panel de XAMPP e inicia **Apache** y **MySQL**.
-4. Importa primero `database/schema.sql` y después `database/seed.sql`:
-   - **phpMyAdmin:** abre `http://localhost/phpmyadmin`, usa **Importar** para `schema.sql`; cuando termine, selecciona la base `preverix` y vuelve a **Importar** para `seed.sql`.
-   - **Línea de comandos (Windows):**
-     ```bat
-     cd /d C:\xampp\htdocs\preverix-TelloPerez
-     C:\xampp\mysql\bin\mysql.exe -u root -p < database\schema.sql
-     C:\xampp\mysql\bin\mysql.exe -u root -p < database\seed.sql
-     ```
-     Ajusta la ruta de XAMPP y, si `root` no tiene contraseña, omite `-p`.
-5. Copia `app/config.example.php` como `app/config.php` y ajusta en este último el usuario y la contraseña de MySQL. `app/config.php` está excluido de Git.
-6. Abre `http://localhost/preverix-TelloPerez/app/`.
+### Requisitos
 
-> **Atención:** `database/schema.sql` elimina y recrea la base `preverix`. No lo importes sobre una base existente que quieras conservar.
+- XAMPP con Apache, MySQL (MariaDB también sirve) y PHP.
+- Un navegador web.
+- No se necesita Composer ni Node.js.
+
+### Instalación paso a paso
+
+1. Copia la carpeta del proyecto dentro de `<carpeta de XAMPP>\htdocs` y conserva el nombre `preverix-TelloPerez`.
+2. En el panel de XAMPP, inicia Apache y MySQL.
+3. Importa primero `database/schema.sql` y luego `database/seed.sql`:
+   - **Con phpMyAdmin:** abre `http://localhost/phpmyadmin`. En **Importar**, selecciona `database/schema.sql` y ejecútalo. Después abre la base `preverix`, vuelve a **Importar**, selecciona `database/seed.sql` y ejecútalo.
+   - **Por línea de comandos en Windows:** sustituye `<carpeta de XAMPP>` por la carpeta donde instalaste XAMPP y ejecuta:
+     ```bat
+     cd /d "<carpeta de XAMPP>\htdocs\preverix-TelloPerez"
+     "<carpeta de XAMPP>\mysql\bin\mysql.exe" --default-character-set=utf8mb4 -u root < database\schema.sql
+     "<carpeta de XAMPP>\mysql\bin\mysql.exe" --default-character-set=utf8mb4 -u root < database\seed.sql
+     ```
+     Si configuraste una contraseña para `root`, agrega `-p` al comando y escríbela cuando la solicite.
+4. Desde la carpeta del proyecto, ejecuta `copy app\config.example.php app\config.php`. Ajusta en `app/config.php` el usuario y la contraseña de MySQL. En XAMPP, por defecto, el usuario es `root` y la contraseña está vacía.
+5. Abre `http://localhost/preverix-TelloPerez/app/`.
+
+### Verificación de la instalación
+
+- En phpMyAdmin, abre `preverix` y selecciona **Estructura**. Deben aparecer las diez tablas del esquema: `accion`, `afirmacion`, `cargo`, `celda_matriz`, `expediente`, `fuente`, `organizacion`, `persona`, `sede` y `vinculo`.
+- En la aplicación, abre **Directorio**. Deben aparecer los 10 cargos y las 8 personas de la semilla, identificados con la etiqueta «Simulado».
+
+### Pantallas
+
+| Pantalla | Archivo | Función |
+|---|---|---|
+| P1 Ficha de expediente | `app/expediente.php` | Crear y editar la ficha del caso. |
+| P2 Directorio | `app/directorio.php` | Consultar cargos y personas con filtros y estados de evidencia. |
+| P3 Detalle con evidencia | `app/detalle.php` | Ver afirmaciones, fuentes y versiones de un cargo o una persona. Se abre desde «Ver detalle» en el Directorio. |
+| P4 Registrar o corregir afirmación | `app/afirmacion.php` | Registrar una afirmación o crear una nueva versión al corregirla. |
+
+### Datos y reinicio
+
+`database/seed.sql` carga 1 organización real, 3 fuentes oficiales reales y 3 fuentes simuladas. También carga 10 cargos y 8 personas simulados, 8 vínculos, 1 expediente, 9 celdas de matriz, 25 afirmaciones y 6 acciones. Los cargos, personas y fuentes simulados llevan código `DEMO-` y la aplicación los muestra con la etiqueta «Simulado».
+
+Para volver a los datos iniciales, importa de nuevo `database/schema.sql` y después `database/seed.sql`, en ese orden. **Atención:** `schema.sql` elimina y recrea la base `preverix`; no lo importes si necesitas conservar sus datos actuales.
+
+### Seguridad de la configuración
+
+`app/config.php` contiene la configuración local, está excluido del repositorio por `.gitignore` y no se sube a Git. En el repositorio solo está `app/config.example.php`, con valores de ejemplo y sin credenciales reales.
+
+### Problemas frecuentes
+
+| Síntoma | Solución |
+|---|---|
+| MySQL no inicia porque el puerto 3306 está ocupado. | Libera el puerto o cambia el puerto de MySQL en XAMPP; si lo cambias, actualiza `port` en `app/config.php`. |
+| La aplicación muestra «Error de conexión». | Comprueba que MySQL esté encendido y revisa `host`, `port`, `name`, `username` y `password` en `app/config.php`. |
+| Aparece «Tabla desconocida» o «columna desconocida». | Puede haberse importado en otro orden o usarse un esquema anterior. Importa otra vez `database/schema.sql` y luego `database/seed.sql`. |
+| La página queda en blanco o aparece un error 404. | Comprueba que Apache esté encendido y que la carpeta se llame `preverix-TelloPerez` y esté dentro de `<carpeta de XAMPP>\htdocs`. |
