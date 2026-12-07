@@ -223,3 +223,209 @@ button:hover,
         grid-column: auto;
     }
 }
+
+.directory-legend {
+    margin-bottom: 1.25rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid #d6e0e5;
+    border-radius: 0.4rem;
+    background: #fff;
+}
+
+.directory-legend p {
+    margin: 0.35rem 0;
+}
+
+.directory-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    align-items: end;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+    padding: 1rem;
+    border: 1px solid #d6e0e5;
+    border-radius: 0.5rem;
+    background: #fff;
+}
+
+.directory-section {
+    margin-top: 1.75rem;
+}
+
+.directory-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1rem;
+}
+
+.directory-card {
+    padding: 1rem;
+    border: 1px solid #d6e0e5;
+    border-radius: 0.45rem;
+    background: #fff;
+}
+
+.directory-card h3 {
+    margin: 0;
+}
+
+.directory-card h4 {
+    margin-bottom: 0.4rem;
+}
+
+.directory-card-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.simulation-badge {
+    display: inline-block;
+    padding: 0.15rem 0.5rem;
+    border: 1px solid #8a6c1f;
+    border-radius: 999px;
+    color: #624a0d;
+    background: #fff6d8;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.record-code,
+.muted {
+    color: #596a73;
+    font-size: 0.9rem;
+}
+
+.record-code {
+    font-family: Consolas, "Courier New", monospace;
+}
+
+.assertion-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.claim-badge {
+    display: inline-block;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid #527184;
+    border-radius: 0.3rem;
+    color: #24485b;
+    background: #f0f7fa;
+    font-size: 0.9rem;
+}
+
+.claim-suggested {
+    border: 2px dotted #803d91;
+    color: #6a277b;
+    background: #fbf3ff;
+    font-style: italic;
+}
+
+.detail-link {
+    display: inline-block;
+    margin-top: 1rem;
+    font-weight: 700;
+}
+
+.empty-state {
+    padding: 1rem;
+    border: 1px dashed #9aabb5;
+    border-radius: 0.4rem;
+    color: #43545e;
+    background: #fff;
+}
+
+.detail-record {
+    margin-bottom: 1.5rem;
+}
+
+.detail-title-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1rem;
+}
+
+.detail-title-grid h2 {
+    margin-bottom: 0.25rem;
+    font-size: 1rem;
+}
+
+.detail-title-grid p {
+    margin-top: 0;
+}
+
+.detail-assertions > h2 {
+    margin-top: 1.5rem;
+}
+
+.assertion-group {
+    margin: 1rem 0;
+}
+
+.assertion-version {
+    margin-top: 1rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid #d6e0e5;
+}
+
+.assertion-version h4 {
+    margin: 0 0 0.75rem;
+}
+
+.detail-fields {
+    display: grid;
+    grid-template-columns: minmax(130px, 0.3fr) minmax(0, 1fr);
+    gap: 0.5rem 1rem;
+    margin: 0;
+}
+
+.detail-fields dt {
+    font-weight: 700;
+}
+
+.detail-fields dd {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.detail-fields dd .record-code {
+    display: block;
+}
+
+.detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 0;
+}
+
+@media (max-width: 520px) {
+    .detail-fields {
+        grid-template-columns: 1fr;
+        gap: 0.15rem;
+    }
+
+    .detail-fields dd {
+        margin-bottom: 0.65rem;
+    }
+}
+
+.assertion-form {
+    display: grid;
+    gap: 1rem;
+}
+
+.assertion-form .notice p {
+    margin: 0.35rem 0;
+}
+
+.assertion-form .field-error {
+    margin-top: 0.15rem;
+}

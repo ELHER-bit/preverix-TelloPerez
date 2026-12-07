@@ -138,7 +138,8 @@ erDiagram
     CARGO {
         int cargo_id PK
         int organizacion_id FK
-        varchar codigo UK
+        varchar codigo UK "nullable si es real"
+        boolean es_simulada
         varchar titulo_original
         varchar idioma
         varchar traduccion
@@ -163,7 +164,8 @@ erDiagram
     }
     FUENTE {
         int fuente_id PK
-        varchar codigo UK
+        varchar codigo UK "nullable si es real"
+        boolean es_simulada
         varchar enlace
         varchar documento
         varchar autor
@@ -176,7 +178,7 @@ erDiagram
         int afirmacion_padre_id FK "nullable"
         int organizacion_id FK
         int fuente_id FK
-        varchar sujeto
+        varchar sujeto "cargo real: CARGO:<cargo_id>"
         varchar atributo
         text valor
         text texto_literal
@@ -221,9 +223,13 @@ erDiagram
 
 Se añade `organizacion_id INT NOT NULL` a `AFIRMACION`, con clave foránea a `ORGANIZACION(organizacion_id)`. El campo permite relacionar cada afirmación con la organización a la que corresponde; `sujeto` se conserva como descripción textual, no como identificador referencial. Esta enmienda alinea la relación del diagrama ER con las columnas de la entidad y con el diccionario de datos.
 
-### Enmienda aprobada: códigos simulados y datos de expediente
+### Enmienda aprobada: indicadores de simulación para cargos y fuentes
 
-Se añade `codigo VARCHAR(100) NOT NULL UNIQUE` a `CARGO` y `FUENTE`; los registros simulados usan el prefijo `DEMO-`, que la aplicación utiliza para mostrarlos como «Simulado». Se añaden `pais` y `sector` a `EXPEDIENTE` para guardar esos datos sin mezclarlos con otros campos.
+Se añaden `es_simulada BOOLEAN NOT NULL` a `CARGO` y `FUENTE`. `codigo VARCHAR(100) UNIQUE` es nullable: si `es_simulada = 1`, debe empezar por `DEMO-`; si `es_simulada = 0`, debe ser `NULL`. La aplicación y la base de datos usan el indicador para aplicar las reglas de fuentes y mostrar «Simulado». Para una afirmación sobre un cargo real sin código, `AFIRMACION.sujeto` usa `CARGO:<cargo_id>`; los cargos simulados conservan su código `DEMO-` como sujeto.
+
+### Enmienda aprobada: datos de expediente
+
+Se añaden `pais` y `sector` a `EXPEDIENTE` para guardar esos datos sin mezclarlos con otros campos.
 
 ### Diccionario de datos
 
@@ -242,7 +248,8 @@ Se añade `codigo VARCHAR(100) NOT NULL UNIQUE` a `CARGO` y `FUENTE`; los regist
 | Sede | es_operacion | BOOLEAN | No | — | INV-1 |
 | Cargo | cargo_id | INT | No | PK, AUTO_INCREMENT | — |
 | Cargo | organizacion_id | INT | No | FK organización | INV-1 |
-| Cargo | codigo | VARCHAR(100) | No | UNIQUE; prefijo DEMO- para registros simulados | INV-8 |
+| Cargo | codigo | VARCHAR(100) | Sí | UNIQUE; obligatorio y con prefijo DEMO- si `es_simulada = 1`; NULL si `es_simulada = 0` | INV-8 |
+| Cargo | es_simulada | BOOLEAN | No | CHECK 0/1; el valor 1 exige código DEMO- y el valor 0 exige código NULL | INV-8 |
 | Cargo | titulo_original | VARCHAR(255) | No | Texto literal de la fuente | INV-2 |
 | Cargo | idioma | VARCHAR(20) | No | Español o inglés | INV-2 |
 | Cargo | traduccion | VARCHAR(255) | Sí | Texto separado del título original | INV-2 |
@@ -263,7 +270,8 @@ Se añade `codigo VARCHAR(100) NOT NULL UNIQUE` a `CARGO` y `FUENTE`; los regist
 | Vínculo | fecha_fin | DATE | Sí | Si es histórico, puede indicar cierre | INV-6 |
 | Vínculo | estado | VARCHAR(20) | No | CHECK vigente o histórico | INV-6 |
 | Fuente | fuente_id | INT | No | PK, AUTO_INCREMENT | — |
-| Fuente | codigo | VARCHAR(100) | No | UNIQUE; prefijo DEMO- para fuentes simuladas | INV-8 |
+| Fuente | codigo | VARCHAR(100) | Sí | UNIQUE; obligatorio y con prefijo DEMO- si `es_simulada = 1`; NULL si `es_simulada = 0` | INV-8 |
+| Fuente | es_simulada | BOOLEAN | No | CHECK 0/1; el valor 1 exige código DEMO- y el valor 0 exige código NULL | INV-8 |
 | Fuente | enlace | VARCHAR(2048) | Sí | URL pública o identificador de documento, no perfil social | INV-1, INV-8 |
 | Fuente | documento | VARCHAR(255) | Sí | Documento institucional si aplica | INV-1 |
 | Fuente | autor | VARCHAR(255) | Sí | Autor u organización publicadora | INV-4 |
@@ -274,7 +282,7 @@ Se añade `codigo VARCHAR(100) NOT NULL UNIQUE` a `CARGO` y `FUENTE`; los regist
 | Afirmación | afirmacion_padre_id | INT | Sí | FK afirmacion; enlaza la nueva versión con la anterior | INV-6 |
 | Afirmación | organizacion_id | INT | No | FK organización | INV-1 |
 | Afirmación | fuente_id | INT | No | FK fuente; nunca nulo | INV-1 |
-| Afirmación | sujeto | VARCHAR(255) | No | — | INV-1 |
+| Afirmación | sujeto | VARCHAR(255) | No | Organización: razón social; persona: identificador; cargo simulado: código DEMO-; cargo real sin código: `CARGO:<cargo_id>` | INV-1, INV-8 |
 | Afirmación | atributo | VARCHAR(255) | No | — | INV-1 |
 | Afirmación | valor | TEXT | No | Texto verificable | INV-1 |
 | Afirmación | texto_literal | TEXT | No | Fragmento localizado en la fuente | INV-7 |

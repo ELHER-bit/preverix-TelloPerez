@@ -22,7 +22,8 @@ CREATE TABLE organizacion (
 
 CREATE TABLE fuente (
     fuente_id INT NOT NULL AUTO_INCREMENT,
-    codigo VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    codigo VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
+    es_simulada BOOLEAN NOT NULL,
     enlace VARCHAR(2048) NULL,
     documento VARCHAR(255) NULL,
     autor VARCHAR(255) NULL,
@@ -30,7 +31,14 @@ CREATE TABLE fuente (
     fecha_consulta DATE NOT NULL,
     fecha_dato DATE NULL,
     PRIMARY KEY (fuente_id),
-    UNIQUE KEY uq_fuente_codigo (codigo)
+    UNIQUE KEY uq_fuente_codigo (codigo),
+    CONSTRAINT chk_fuente_es_simulada
+        CHECK (es_simulada IN (0, 1)),
+    CONSTRAINT chk_fuente_codigo_simulada
+        CHECK (
+            (es_simulada = 1 AND codigo IS NOT NULL AND LEFT(codigo, 5) = 'DEMO-')
+            OR (es_simulada = 0 AND codigo IS NULL)
+        )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE sede (
@@ -47,7 +55,8 @@ CREATE TABLE sede (
 CREATE TABLE cargo (
     cargo_id INT NOT NULL AUTO_INCREMENT,
     organizacion_id INT NOT NULL,
-    codigo VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    codigo VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
+    es_simulada BOOLEAN NOT NULL,
     titulo_original VARCHAR(255) NOT NULL,
     idioma VARCHAR(20) NOT NULL,
     traduccion VARCHAR(255) NULL,
@@ -55,6 +64,13 @@ CREATE TABLE cargo (
     nivel VARCHAR(100) NULL,
     PRIMARY KEY (cargo_id),
     UNIQUE KEY uq_cargo_codigo (codigo),
+    CONSTRAINT chk_cargo_es_simulada
+        CHECK (es_simulada IN (0, 1)),
+    CONSTRAINT chk_cargo_codigo_simulado
+        CHECK (
+            (es_simulada = 1 AND codigo IS NOT NULL AND LEFT(codigo, 5) = 'DEMO-')
+            OR (es_simulada = 0 AND codigo IS NULL)
+        ),
     CONSTRAINT fk_cargo_organizacion
         FOREIGN KEY (organizacion_id) REFERENCES organizacion (organizacion_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -181,6 +197,54 @@ CREATE TABLE accion (
 
 DELIMITER $$
 
+CREATE TRIGGER fuente_demo_before_insert
+BEFORE INSERT ON fuente
+FOR EACH ROW
+BEGIN
+    IF NEW.es_simulada NOT IN (0, 1)
+       OR (NEW.es_simulada = 1 AND (NEW.codigo IS NULL OR BINARY LEFT(NEW.codigo, 5) <> BINARY 'DEMO-'))
+       OR (NEW.es_simulada = 0 AND NEW.codigo IS NOT NULL) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'El código de FUENTE debe coincidir con es_simulada.';
+    END IF;
+END$$
+
+CREATE TRIGGER fuente_demo_before_update
+BEFORE UPDATE ON fuente
+FOR EACH ROW
+BEGIN
+    IF NEW.es_simulada NOT IN (0, 1)
+       OR (NEW.es_simulada = 1 AND (NEW.codigo IS NULL OR BINARY LEFT(NEW.codigo, 5) <> BINARY 'DEMO-'))
+       OR (NEW.es_simulada = 0 AND NEW.codigo IS NOT NULL) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'El código de FUENTE debe coincidir con es_simulada.';
+    END IF;
+END$$
+
+CREATE TRIGGER cargo_demo_before_insert
+BEFORE INSERT ON cargo
+FOR EACH ROW
+BEGIN
+    IF NEW.es_simulada NOT IN (0, 1)
+       OR (NEW.es_simulada = 1 AND (NEW.codigo IS NULL OR BINARY LEFT(NEW.codigo, 5) <> BINARY 'DEMO-'))
+       OR (NEW.es_simulada = 0 AND NEW.codigo IS NOT NULL) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'El código de CARGO debe coincidir con es_simulada.';
+    END IF;
+END$$
+
+CREATE TRIGGER cargo_demo_before_update
+BEFORE UPDATE ON cargo
+FOR EACH ROW
+BEGIN
+    IF NEW.es_simulada NOT IN (0, 1)
+       OR (NEW.es_simulada = 1 AND (NEW.codigo IS NULL OR BINARY LEFT(NEW.codigo, 5) <> BINARY 'DEMO-'))
+       OR (NEW.es_simulada = 0 AND NEW.codigo IS NOT NULL) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'El código de CARGO debe coincidir con es_simulada.';
+    END IF;
+END$$
+
 CREATE TRIGGER persona_demo_before_insert
 BEFORE INSERT ON persona
 FOR EACH ROW
@@ -215,6 +279,47 @@ CREATE TRIGGER afirmacion_before_insert
 BEFORE INSERT ON afirmacion
 FOR EACH ROW
 BEGIN
+    DECLARE v_fuente_simulada BOOLEAN DEFAULT NULL;
+    DECLARE v_sujeto_simulado BOOLEAN DEFAULT NULL;
+
+    IF EXISTS (SELECT 1 FROM fuente WHERE fuente_id = NEW.fuente_id) THEN
+        SELECT es_simulada
+        INTO v_fuente_simulada
+        FROM fuente
+        WHERE fuente_id = NEW.fuente_id;
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM organizacion WHERE razon_social = NEW.sujeto) THEN
+        SET v_sujeto_simulado = 0;
+    ELSEIF EXISTS (
+        SELECT 1
+        FROM cargo c
+        WHERE (c.codigo IS NOT NULL AND c.codigo = NEW.sujeto)
+           OR (c.codigo IS NULL AND CONCAT('CARGO:', c.cargo_id) = NEW.sujeto)
+    ) THEN
+        SELECT c.es_simulada
+        INTO v_sujeto_simulado
+        FROM cargo c
+        WHERE (c.codigo IS NOT NULL AND c.codigo = NEW.sujeto)
+           OR (c.codigo IS NULL AND CONCAT('CARGO:', c.cargo_id) = NEW.sujeto)
+        LIMIT 1;
+    ELSEIF EXISTS (SELECT 1 FROM persona WHERE identificador = NEW.sujeto) THEN
+        SELECT es_simulada
+        INTO v_sujeto_simulado
+        FROM persona
+        WHERE identificador = NEW.sujeto
+        LIMIT 1;
+    ELSEIF BINARY LEFT(NEW.sujeto, 5) = BINARY 'DEMO-' THEN
+        SET v_sujeto_simulado = 1;
+    END IF;
+
+    IF v_sujeto_simulado IS NOT NULL
+       AND v_fuente_simulada IS NOT NULL
+       AND v_sujeto_simulado <> v_fuente_simulada THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'La fuente debe tener el mismo estado de simulación que el sujeto.';
+    END IF;
+
     IF NEW.estado_evidencia + 0 = 0 OR NEW.estado_vigencia + 0 = 0 THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Estado de evidencia o vigencia no permitido.';

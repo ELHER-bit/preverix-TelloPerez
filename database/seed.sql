@@ -20,6 +20,7 @@ INSERT INTO organizacion (
 INSERT INTO fuente (
     fuente_id,
     codigo,
+    es_simulada,
     enlace,
     documento,
     autor,
@@ -27,33 +28,34 @@ INSERT INTO fuente (
     fecha_consulta,
     fecha_dato
 ) VALUES
-    (1, 'F1', 'https://www.mmg.com/operations/las-bambas/', NULL, NULL, NULL, '2026-12-06', NULL),
-    (2, 'F2', 'https://www.lasbambas.com/userfiles/cms/pagina/documento/anexo1-procedimiento-empresarios-proveedores-locales.pdf', NULL, NULL, NULL, '2026-12-06', NULL),
-    (3, 'F3', 'https://www.mmg.com/who-we-are/supply-chain/', NULL, NULL, NULL, '2026-12-06', NULL),
-    (4, 'DEMO-FUENTE-01', 'https://demo.invalid/DEMO-FUENTE-01', 'Registro de prueba sintético 01', NULL, NULL, '2026-12-06', '2026-07-06'),
-    (5, 'DEMO-FUENTE-02', 'https://demo.invalid/DEMO-FUENTE-02', 'Registro de prueba sintético 02', NULL, NULL, '2026-12-06', '2024-06-06'),
-    (6, 'DEMO-FUENTE-03', 'https://demo.invalid/DEMO-FUENTE-03', 'Registro de prueba sintético 03', NULL, NULL, '2026-12-06', NULL);
+    (1, NULL, 0, 'https://www.mmg.com/operations/las-bambas/', NULL, NULL, NULL, '2026-12-06', NULL),
+    (2, NULL, 0, 'https://www.lasbambas.com/userfiles/cms/pagina/documento/anexo1-procedimiento-empresarios-proveedores-locales.pdf', NULL, NULL, NULL, '2026-12-06', NULL),
+    (3, NULL, 0, 'https://www.mmg.com/who-we-are/supply-chain/', NULL, NULL, NULL, '2026-12-06', NULL),
+    (4, 'DEMO-FUENTE-01', 1, 'https://demo.invalid/DEMO-FUENTE-01', 'Registro de prueba sintético 01', NULL, NULL, '2026-12-06', '2026-07-06'),
+    (5, 'DEMO-FUENTE-02', 1, 'https://demo.invalid/DEMO-FUENTE-02', 'Registro de prueba sintético 02', NULL, NULL, '2026-12-06', '2024-06-06'),
+    (6, 'DEMO-FUENTE-03', 1, 'https://demo.invalid/DEMO-FUENTE-03', 'Registro de prueba sintético 03', NULL, NULL, '2026-12-06', NULL);
 
 INSERT INTO cargo (
     cargo_id,
     organizacion_id,
     codigo,
+    es_simulada,
     titulo_original,
     idioma,
     traduccion,
     familia_funcional,
     nivel
 ) VALUES
-    (1, 1, 'DEMO-CARGO-01', 'Superintendente de Contratos y Abastecimiento', 'es', NULL, 'Contratos', 'Jefatura/Superintendencia'),
-    (2, 1, 'DEMO-CARGO-02', 'Jefe de Compras de Bienes', 'es', NULL, 'Compras de bienes', 'Jefatura/Superintendencia'),
-    (3, 1, 'DEMO-CARGO-03', 'Procurement Superintendent', 'en', 'Superintendente de Compras', 'Compras de bienes', 'Jefatura/Superintendencia'),
-    (4, 1, 'DEMO-CARGO-04', 'Warehouse Supervisor', 'en', 'Supervisor de Almacén', 'Materiales y almacenes', 'Jefatura/Superintendencia'),
-    (5, 1, 'DEMO-CARGO-05', 'Gerente de Compras', 'es', NULL, 'Compras de bienes', 'Gerencia'),
-    (6, 1, 'DEMO-CARGO-06', 'Gerente de Contratos', 'es', NULL, 'Contratos', 'Gerencia'),
-    (7, 1, 'DEMO-CARGO-07', 'Analista de Compras de Bienes', 'es', NULL, 'Compras de bienes', 'Profesional'),
-    (8, 1, 'DEMO-CARGO-08', 'Especialista de Contratos', 'es', NULL, 'Contratos', 'Profesional'),
-    (9, 1, 'DEMO-CARGO-09', 'Gerente de Materiales y Almacenes', 'es', NULL, 'Materiales y almacenes', 'Gerencia'),
-    (10, 1, 'DEMO-CARGO-10', 'Analista de Almacén', 'es', NULL, 'Materiales y almacenes', 'Profesional');
+    (1, 1, 'DEMO-CARGO-01', 1, 'Superintendente de Contratos y Abastecimiento', 'es', NULL, 'Contratos', 'Jefatura/Superintendencia'),
+    (2, 1, 'DEMO-CARGO-02', 1, 'Jefe de Compras de Bienes', 'es', NULL, 'Compras de bienes', 'Jefatura/Superintendencia'),
+    (3, 1, 'DEMO-CARGO-03', 1, 'Procurement Superintendent', 'en', 'Superintendente de Compras', 'Compras de bienes', 'Jefatura/Superintendencia'),
+    (4, 1, 'DEMO-CARGO-04', 1, 'Warehouse Supervisor', 'en', 'Supervisor de Almacén', 'Materiales y almacenes', 'Jefatura/Superintendencia'),
+    (5, 1, 'DEMO-CARGO-05', 1, 'Gerente de Compras', 'es', NULL, 'Compras de bienes', 'Gerencia'),
+    (6, 1, 'DEMO-CARGO-06', 1, 'Gerente de Contratos', 'es', NULL, 'Contratos', 'Gerencia'),
+    (7, 1, 'DEMO-CARGO-07', 1, 'Analista de Compras de Bienes', 'es', NULL, 'Compras de bienes', 'Profesional'),
+    (8, 1, 'DEMO-CARGO-08', 1, 'Especialista de Contratos', 'es', NULL, 'Contratos', 'Profesional'),
+    (9, 1, 'DEMO-CARGO-09', 1, 'Gerente de Materiales y Almacenes', 'es', NULL, 'Materiales y almacenes', 'Gerencia'),
+    (10, 1, 'DEMO-CARGO-10', 1, 'Analista de Almacén', 'es', NULL, 'Materiales y almacenes', 'Profesional');
 
 INSERT INTO persona (
     persona_id,
