@@ -1,0 +1,264 @@
+DROP DATABASE IF EXISTS preverix;
+CREATE DATABASE preverix CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE preverix;
+
+SET NAMES utf8mb4;
+SET SESSION sql_mode = CONCAT_WS(
+    ',',
+    @@SESSION.sql_mode,
+    'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'
+);
+
+CREATE TABLE organizacion (
+    organizacion_id INT NOT NULL AUTO_INCREMENT,
+    razon_social VARCHAR(255) NOT NULL,
+    nombre_comercial VARCHAR(255) NOT NULL,
+    alias_es VARCHAR(255) NOT NULL,
+    alias_en VARCHAR(255) NOT NULL,
+    dominio_oficial VARCHAR(255) NULL,
+    PRIMARY KEY (organizacion_id),
+    UNIQUE KEY uq_organizacion_razon_social (razon_social)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE fuente (
+    fuente_id INT NOT NULL AUTO_INCREMENT,
+    codigo VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    enlace VARCHAR(2048) NULL,
+    documento VARCHAR(255) NULL,
+    autor VARCHAR(255) NULL,
+    seccion VARCHAR(255) NULL,
+    fecha_consulta DATE NOT NULL,
+    fecha_dato DATE NULL,
+    PRIMARY KEY (fuente_id),
+    UNIQUE KEY uq_fuente_codigo (codigo)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE sede (
+    sede_id INT NOT NULL AUTO_INCREMENT,
+    organizacion_id INT NOT NULL,
+    nombre VARCHAR(255) NOT NULL,
+    pais VARCHAR(100) NOT NULL,
+    es_operacion BOOLEAN NOT NULL,
+    PRIMARY KEY (sede_id),
+    CONSTRAINT fk_sede_organizacion
+        FOREIGN KEY (organizacion_id) REFERENCES organizacion (organizacion_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE cargo (
+    cargo_id INT NOT NULL AUTO_INCREMENT,
+    organizacion_id INT NOT NULL,
+    codigo VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    titulo_original VARCHAR(255) NOT NULL,
+    idioma VARCHAR(20) NOT NULL,
+    traduccion VARCHAR(255) NULL,
+    familia_funcional VARCHAR(100) NULL,
+    nivel VARCHAR(100) NULL,
+    PRIMARY KEY (cargo_id),
+    UNIQUE KEY uq_cargo_codigo (codigo),
+    CONSTRAINT fk_cargo_organizacion
+        FOREIGN KEY (organizacion_id) REFERENCES organizacion (organizacion_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE persona (
+    persona_id INT NOT NULL AUTO_INCREMENT,
+    fuente_id INT NULL,
+    identificador VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    nombre_ficticio VARCHAR(255) NULL,
+    es_simulada BOOLEAN NOT NULL,
+    PRIMARY KEY (persona_id),
+    UNIQUE KEY uq_persona_identificador (identificador),
+    CONSTRAINT fk_persona_fuente
+        FOREIGN KEY (fuente_id) REFERENCES fuente (fuente_id),
+    CONSTRAINT chk_persona_es_simulada
+        CHECK (es_simulada IN (0, 1)),
+    CONSTRAINT chk_persona_identificador_demo
+        CHECK (es_simulada = 0 OR LEFT(identificador, 5) = 'DEMO-')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE vinculo (
+    vinculo_id INT NOT NULL AUTO_INCREMENT,
+    persona_id INT NOT NULL,
+    organizacion_id INT NOT NULL,
+    cargo_id INT NULL,
+    fecha_inicio DATE NULL,
+    fecha_fin DATE NULL,
+    estado VARCHAR(20) NOT NULL,
+    PRIMARY KEY (vinculo_id),
+    CONSTRAINT fk_vinculo_persona
+        FOREIGN KEY (persona_id) REFERENCES persona (persona_id),
+    CONSTRAINT fk_vinculo_organizacion
+        FOREIGN KEY (organizacion_id) REFERENCES organizacion (organizacion_id),
+    CONSTRAINT fk_vinculo_cargo
+        FOREIGN KEY (cargo_id) REFERENCES cargo (cargo_id),
+    CONSTRAINT chk_vinculo_estado
+        CHECK (estado IN ('vigente', 'histórico'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE expediente (
+    expediente_id INT NOT NULL AUTO_INCREMENT,
+    organizacion_id INT NOT NULL,
+    pais VARCHAR(100) NOT NULL,
+    sector VARCHAR(100) NOT NULL,
+    oferta VARCHAR(255) NOT NULL,
+    ruta_activa VARCHAR(20) NOT NULL,
+    hito_exito VARCHAR(255) NOT NULL,
+    profundidad VARCHAR(30) NOT NULL,
+    modo VARCHAR(30) NOT NULL,
+    formato_entrega VARCHAR(255) NOT NULL,
+    PRIMARY KEY (expediente_id),
+    CONSTRAINT fk_expediente_organizacion
+        FOREIGN KEY (organizacion_id) REFERENCES organizacion (organizacion_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE afirmacion (
+    afirmacion_id INT NOT NULL AUTO_INCREMENT,
+    afirmacion_padre_id INT NULL,
+    organizacion_id INT NOT NULL,
+    fuente_id INT NOT NULL,
+    sujeto VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    atributo VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    valor TEXT NOT NULL,
+    texto_literal TEXT NOT NULL,
+    estado_evidencia ENUM(
+        'Confirmado por el cliente',
+        'Declarado por el profesional',
+        'Corroborado por fuentes independientes',
+        'Reportado por tercero',
+        'Sugerido por PREVERIX',
+        'Pendiente o en conflicto',
+        'Validado por el usuario'
+    ) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    estado_vigencia ENUM(
+        'vigente con evidencia',
+        'vigencia pendiente',
+        'histórico'
+    ) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    version INT NOT NULL,
+    es_historico BOOLEAN NOT NULL,
+    PRIMARY KEY (afirmacion_id),
+    UNIQUE KEY uq_afirmacion_logica_version (sujeto, atributo, version),
+    CONSTRAINT fk_afirmacion_padre
+        FOREIGN KEY (afirmacion_padre_id) REFERENCES afirmacion (afirmacion_id),
+    CONSTRAINT fk_afirmacion_organizacion
+        FOREIGN KEY (organizacion_id) REFERENCES organizacion (organizacion_id),
+    CONSTRAINT fk_afirmacion_fuente
+        FOREIGN KEY (fuente_id) REFERENCES fuente (fuente_id),
+    CONSTRAINT chk_afirmacion_version
+        CHECK (version >= 1),
+    CONSTRAINT chk_afirmacion_historico
+        CHECK (es_historico IN (0, 1)),
+    CONSTRAINT chk_afirmacion_estado_historico
+        CHECK (es_historico = (estado_vigencia = 'histórico'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE celda_matriz (
+    celda_id INT NOT NULL AUTO_INCREMENT,
+    expediente_id INT NOT NULL,
+    familia VARCHAR(100) NOT NULL,
+    nivel VARCHAR(100) NOT NULL,
+    aplicabilidad VARCHAR(30) NOT NULL,
+    prioridad VARCHAR(20) NULL,
+    estado_investigacion VARCHAR(30) NOT NULL,
+    PRIMARY KEY (celda_id),
+    CONSTRAINT fk_celda_matriz_expediente
+        FOREIGN KEY (expediente_id) REFERENCES expediente (expediente_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE accion (
+    accion_id INT NOT NULL AUTO_INCREMENT,
+    expediente_id INT NOT NULL,
+    paso VARCHAR(255) NOT NULL,
+    responsable VARCHAR(255) NULL,
+    fecha DATE NULL,
+    canal VARCHAR(255) NULL,
+    estado VARCHAR(30) NOT NULL,
+    PRIMARY KEY (accion_id),
+    CONSTRAINT fk_accion_expediente
+        FOREIGN KEY (expediente_id) REFERENCES expediente (expediente_id),
+    CONSTRAINT chk_accion_estado
+        CHECK (estado IN ('pendiente', 'en gestión', 'completado', 'bloqueado', 'no requerido'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+DELIMITER $$
+
+CREATE TRIGGER persona_demo_before_insert
+BEFORE INSERT ON persona
+FOR EACH ROW
+BEGIN
+    IF NEW.es_simulada NOT IN (0, 1) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'es_simulada debe ser 0 o 1.';
+    END IF;
+
+    IF NEW.es_simulada = 1 AND BINARY LEFT(NEW.identificador, 5) <> BINARY 'DEMO-' THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'El identificador de una persona simulada debe comenzar por DEMO-.';
+    END IF;
+END$$
+
+CREATE TRIGGER persona_demo_before_update
+BEFORE UPDATE ON persona
+FOR EACH ROW
+BEGIN
+    IF NEW.es_simulada NOT IN (0, 1) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'es_simulada debe ser 0 o 1.';
+    END IF;
+
+    IF NEW.es_simulada = 1 AND BINARY LEFT(NEW.identificador, 5) <> BINARY 'DEMO-' THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'El identificador de una persona simulada debe comenzar por DEMO-.';
+    END IF;
+END$$
+
+CREATE TRIGGER afirmacion_before_insert
+BEFORE INSERT ON afirmacion
+FOR EACH ROW
+BEGIN
+    IF NEW.estado_evidencia + 0 = 0 OR NEW.estado_vigencia + 0 = 0 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Estado de evidencia o vigencia no permitido.';
+    END IF;
+
+    IF NEW.version < 1 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'La versión de una afirmación debe ser al menos 1.';
+    END IF;
+
+    IF NEW.es_historico NOT IN (0, 1)
+       OR NEW.es_historico <> (NEW.estado_vigencia = 'histórico') THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'El indicador histórico debe coincidir con el estado de vigencia.';
+    END IF;
+END$$
+
+CREATE TRIGGER afirmacion_immutable_before_update
+BEFORE UPDATE ON afirmacion
+FOR EACH ROW
+BEGIN
+    IF NOT (NEW.afirmacion_id <=> OLD.afirmacion_id)
+       OR NOT (NEW.afirmacion_padre_id <=> OLD.afirmacion_padre_id)
+       OR NOT (NEW.organizacion_id <=> OLD.organizacion_id)
+       OR NOT (NEW.fuente_id <=> OLD.fuente_id)
+       OR NOT (NEW.sujeto <=> OLD.sujeto)
+       OR NOT (NEW.atributo <=> OLD.atributo)
+       OR NOT (NEW.valor <=> OLD.valor)
+       OR NOT (NEW.texto_literal <=> OLD.texto_literal)
+       OR NOT (NEW.estado_evidencia <=> OLD.estado_evidencia)
+       OR NOT (NEW.version <=> OLD.version) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Una afirmación guardada es inmutable; inserte una nueva versión.';
+    END IF;
+
+    IF NOT (NEW.es_historico <=> OLD.es_historico)
+       OR NOT (NEW.estado_vigencia <=> OLD.estado_vigencia) THEN
+        IF OLD.es_historico <> 0
+           OR NEW.es_historico <> 1
+           OR NEW.estado_vigencia <> 'histórico' THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'Solo se permite marcar una afirmación como histórica.';
+        END IF;
+    END IF;
+END$$
+
+DELIMITER ;

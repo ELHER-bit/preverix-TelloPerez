@@ -138,6 +138,7 @@ erDiagram
     CARGO {
         int cargo_id PK
         int organizacion_id FK
+        varchar codigo UK
         varchar titulo_original
         varchar idioma
         varchar traduccion
@@ -162,6 +163,7 @@ erDiagram
     }
     FUENTE {
         int fuente_id PK
+        varchar codigo UK
         varchar enlace
         varchar documento
         varchar autor
@@ -172,6 +174,7 @@ erDiagram
     AFIRMACION {
         int afirmacion_id PK
         int afirmacion_padre_id FK "nullable"
+        int organizacion_id FK
         int fuente_id FK
         varchar sujeto
         varchar atributo
@@ -185,6 +188,8 @@ erDiagram
     EXPEDIENTE {
         int expediente_id PK
         int organizacion_id FK
+        varchar pais
+        varchar sector
         varchar oferta
         varchar ruta_activa
         varchar hito_exito
@@ -212,6 +217,14 @@ erDiagram
     }
 ```
 
+### Enmienda aprobada: organización de la afirmación
+
+Se añade `organizacion_id INT NOT NULL` a `AFIRMACION`, con clave foránea a `ORGANIZACION(organizacion_id)`. El campo permite relacionar cada afirmación con la organización a la que corresponde; `sujeto` se conserva como descripción textual, no como identificador referencial. Esta enmienda alinea la relación del diagrama ER con las columnas de la entidad y con el diccionario de datos.
+
+### Enmienda aprobada: códigos simulados y datos de expediente
+
+Se añade `codigo VARCHAR(100) NOT NULL UNIQUE` a `CARGO` y `FUENTE`; los registros simulados usan el prefijo `DEMO-`, que la aplicación utiliza para mostrarlos como «Simulado». Se añaden `pais` y `sector` a `EXPEDIENTE` para guardar esos datos sin mezclarlos con otros campos.
+
 ### Diccionario de datos
 
 | Entidad | Campo | Tipo MySQL | Nulo | Restricción | Invariante |
@@ -229,6 +242,7 @@ erDiagram
 | Sede | es_operacion | BOOLEAN | No | — | INV-1 |
 | Cargo | cargo_id | INT | No | PK, AUTO_INCREMENT | — |
 | Cargo | organizacion_id | INT | No | FK organización | INV-1 |
+| Cargo | codigo | VARCHAR(100) | No | UNIQUE; prefijo DEMO- para registros simulados | INV-8 |
 | Cargo | titulo_original | VARCHAR(255) | No | Texto literal de la fuente | INV-2 |
 | Cargo | idioma | VARCHAR(20) | No | Español o inglés | INV-2 |
 | Cargo | traduccion | VARCHAR(255) | Sí | Texto separado del título original | INV-2 |
@@ -249,6 +263,7 @@ erDiagram
 | Vínculo | fecha_fin | DATE | Sí | Si es histórico, puede indicar cierre | INV-6 |
 | Vínculo | estado | VARCHAR(20) | No | CHECK vigente o histórico | INV-6 |
 | Fuente | fuente_id | INT | No | PK, AUTO_INCREMENT | — |
+| Fuente | codigo | VARCHAR(100) | No | UNIQUE; prefijo DEMO- para fuentes simuladas | INV-8 |
 | Fuente | enlace | VARCHAR(2048) | Sí | URL pública o identificador de documento, no perfil social | INV-1, INV-8 |
 | Fuente | documento | VARCHAR(255) | Sí | Documento institucional si aplica | INV-1 |
 | Fuente | autor | VARCHAR(255) | Sí | Autor u organización publicadora | INV-4 |
@@ -257,6 +272,7 @@ erDiagram
 | Fuente | fecha_dato | DATE | Sí | Puede quedar vacía | INV-4 |
 | Afirmación | afirmacion_id | INT | No | PK, AUTO_INCREMENT | — |
 | Afirmación | afirmacion_padre_id | INT | Sí | FK afirmacion; enlaza la nueva versión con la anterior | INV-6 |
+| Afirmación | organizacion_id | INT | No | FK organización | INV-1 |
 | Afirmación | fuente_id | INT | No | FK fuente; nunca nulo | INV-1 |
 | Afirmación | sujeto | VARCHAR(255) | No | — | INV-1 |
 | Afirmación | atributo | VARCHAR(255) | No | — | INV-1 |
@@ -268,6 +284,8 @@ erDiagram
 | Afirmación | es_historico | BOOLEAN | No | CHECK 0/1 | INV-6 |
 | Expediente | expediente_id | INT | No | PK, AUTO_INCREMENT | — |
 | Expediente | organizacion_id | INT | No | FK organización | INV-1 |
+| Expediente | pais | VARCHAR(100) | No | País del caso | — |
+| Expediente | sector | VARCHAR(100) | No | Sector del caso | — |
 | Expediente | oferta | VARCHAR(255) | No | — | INV-1 |
 | Expediente | ruta_activa | VARCHAR(20) | No | R00 o R01 | — |
 | Expediente | hito_exito | VARCHAR(255) | No | Cargo/canal R00 o RFQ oficial R01 | — |
