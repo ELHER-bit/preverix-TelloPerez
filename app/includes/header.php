@@ -20,6 +20,7 @@ $activePage = isset($activePage) ? (string) $activePage : '';
         <a href="directorio.php"<?= $activePage === 'directorio' ? ' aria-current="page"' : '' ?>>Directorio</a>
         <a href="detalle.php"<?= $activePage === 'detalle' ? ' aria-current="page"' : '' ?>>Detalle</a>
         <a href="afirmacion.php"<?= $activePage === 'afirmacion' ? ' aria-current="page"' : '' ?>>Afirmaciones</a>
+        <a href="extraer.php"<?= $activePage === 'extraer' ? ' aria-current="page"' : '' ?>>Extraer</a>
     </nav>
 </header>
 <main class="container">

@@ -279,14 +279,16 @@ Se añaden `pais` y `sector` a `EXPEDIENTE` para guardar esos datos sin mezclarl
 
 ### Enmiendas del Día 4
 
-1. **Procedencia de fuentes:** antes `FUENTE` distinguía solo si la fuente era simulada. Ahora incluye `tipo_fuente` nullable con las categorías «oficial del cliente», «declaración del profesional», «tercero» y «simulada». La nueva categoría permite clasificar honestamente las fuentes de prueba sintéticas sin presentarlas como terceros reales.
+1. **Procedencia de fuentes:** `es_simulada` identifica si el registro es ficticio, mientras `tipo_fuente` conserva la categoría de evidencia («oficial del cliente», «declaración del profesional» o «tercero»). Se permite combinar una categoría con `es_simulada = 1` para pruebas; el valor legado «simulada» sigue representando una fuente sin categoría y VR-4 le asigna «Pendiente o en conflicto».
 2. **Sujetos tipados:** antes `AFIRMACION.sujeto` era texto sin relación al registro. Ahora se añade `sujeto_tipo` y referencias nullable a organización, cargo o persona, con una regla que permite legado sin referencias o exactamente una referencia tipada. Así se resuelve el sujeto sin depender solo de su etiqueta.
 3. **Datos extraídos:** antes no había campos de idioma/traducción por afirmación, inferencia ni vacante. Ahora se añaden `idioma`, `traduccion_es`, `es_inferencia` y `es_vacante` nullable, para conservar el contrato y no romper la semilla anterior.
 4. **Identidad lógica y versiones:** antes la unicidad era `(sujeto, atributo, version)`, que impedía guardar varios hechos del mismo atributo. Ahora se usa `(sujeto_tipo, sujeto, atributo, clave_logica, version)`. Una clave UUID identifica un hecho y se conserva al corregirlo; cada experiencia o función independiente tiene su propia clave.
 5. **Auditoría del extractor:** antes el diseño mencionaba rechazos/anomalías, pero no almacenaba su detalle. Ahora `EXTRACCION`, `INSTRUCCION_DETECTADA` y `AFIRMACION_DESCARTADA` registran ejecución, instrucciones como datos no confiables y la regla/motivo de cada descarte. Las afirmaciones guardan opcionalmente la extracción que las produjo.
 6. **Procedencia de sedes y vínculos:** antes esas filas no apuntaban a fuente. Ahora agregan `fuente_id` nullable; `SEDE` también puede llevar código DEMO e indicador de simulación para preservar el origen sintético sin cambiar filas existentes.
-7. **Regla de fuente simulada:** antes la fuente y el sujeto debían tener el mismo indicador de simulación. Ahora una fuente simulada solo puede producir afirmaciones aceptadas sobre sujetos simulados; un sujeto simulado también puede sustentarse en fuente real de tercero/declaración, sin dejar de llevar la etiqueta DEMO. No se acepta una extracción simulada como hecho de la organización real.
+7. **Regla de fuente simulada:** antes la fuente y el sujeto debían tener el mismo indicador de simulación. Ahora una fuente simulada puede producir afirmaciones sobre sujetos simulados; un sujeto simulado también puede sustentarse en fuente real de tercero/declaración y conserva su etiqueta DEMO. La excepción para la organización única del expediente se registra en la enmienda 9.
 8. **Pantallas:** antes P2 solo mostraba cargos y personas, P3 no mostraba idioma/traducción por afirmación y P4 corregía por sujeto+atributo. Ahora P2 incluye Organización, P3 muestra esos campos cuando existen y P4 conserva `clave_logica` en cada corrección.
+9. **Afirmaciones de organización desde fuente simulada:** antes el trigger rechazaba una afirmación de una fuente simulada sobre la organización real del expediente. Ahora permite esa referencia a la organización única, sin convertirla en simulada ni añadirle código; la afirmación conserva su fuente simulada, que se muestra como «Simulado». La excepción es necesaria porque la organización del expediente no tiene campos DEMO y no debe duplicarse.
+10. **Categoría y simulación de fuente:** antes marcar una fuente como simulada sobrescribía su categoría y VR-4 no podía distinguir entre fuente oficial, declaración profesional y tercero. Ahora `es_simulada` y `tipo_fuente` son independientes; las fuentes de prueba conservan su categoría para asignar el estado de evidencia, sin perder el indicador ni el código DEMO-.
 
 ### Diccionario de datos
 
@@ -333,7 +335,7 @@ Se añaden `pais` y `sector` a `EXPEDIENTE` para guardar esos datos sin mezclarl
 | Fuente | fuente_id | INT | No | PK, AUTO_INCREMENT | — |
 | Fuente | codigo | VARCHAR(100) | Sí | UNIQUE; obligatorio y con prefijo DEMO- si `es_simulada = 1`; NULL si `es_simulada = 0` | INV-8 |
 | Fuente | es_simulada | BOOLEAN | No | CHECK 0/1; el valor 1 exige código DEMO- y el valor 0 exige código NULL | INV-8 |
-| Fuente | tipo_fuente | ENUM | Sí | Oficial del cliente, declaración del profesional, tercero o simulada | INV-1, INV-5 |
+| Fuente | tipo_fuente | ENUM | Sí | Oficial del cliente, declaración del profesional, tercero o simulada; independiente de `es_simulada`, salvo que «simulada» requiere `es_simulada = 1` | INV-1, INV-5 |
 | Fuente | enlace | VARCHAR(2048) | Sí | URL pública o identificador de documento, no perfil social | INV-1, INV-8 |
 | Fuente | documento | VARCHAR(255) | Sí | Documento institucional si aplica | INV-1 |
 | Fuente | autor | VARCHAR(255) | Sí | Autor u organización publicadora | INV-4 |

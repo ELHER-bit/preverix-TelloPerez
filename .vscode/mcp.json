@@ -1,0 +1,11 @@
+{
+  "servers": {
+    "preverix": {
+      "type": "stdio",
+      "command": "python",
+      "args": [
+        "${workspaceFolder}\\mcp\\servidor.py"
+      ]
+    }
+  }
+}

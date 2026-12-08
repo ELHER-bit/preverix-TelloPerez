@@ -48,8 +48,8 @@ CREATE TABLE fuente (
     CONSTRAINT chk_fuente_tipo_simulada
         CHECK (
             tipo_fuente IS NULL
-            OR (es_simulada = 1 AND tipo_fuente = 'simulada')
-            OR (es_simulada = 0 AND tipo_fuente <> 'simulada')
+            OR tipo_fuente <> 'simulada'
+            OR es_simulada = 1
         )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -305,11 +305,9 @@ BEGIN
     IF NEW.es_simulada NOT IN (0, 1)
        OR (NEW.es_simulada = 1 AND (NEW.codigo IS NULL OR BINARY LEFT(NEW.codigo, 5) <> BINARY 'DEMO-'))
        OR (NEW.es_simulada = 0 AND NEW.codigo IS NOT NULL)
-       OR (NEW.tipo_fuente = 'simulada' AND NEW.es_simulada <> 1)
-       OR (NEW.tipo_fuente IN ('oficial del cliente', 'declaración del profesional', 'tercero')
-           AND NEW.es_simulada <> 0) THEN
+       OR (NEW.tipo_fuente = 'simulada' AND NEW.es_simulada <> 1) THEN
         SIGNAL SQLSTATE '45000'
-            SET MESSAGE_TEXT = 'El código y tipo de FUENTE deben coincidir con es_simulada.';
+            SET MESSAGE_TEXT = 'El código de FUENTE debe coincidir con es_simulada; el tipo de fuente es independiente.';
     END IF;
 END$$
 
@@ -320,11 +318,9 @@ BEGIN
     IF NEW.es_simulada NOT IN (0, 1)
        OR (NEW.es_simulada = 1 AND (NEW.codigo IS NULL OR BINARY LEFT(NEW.codigo, 5) <> BINARY 'DEMO-'))
        OR (NEW.es_simulada = 0 AND NEW.codigo IS NOT NULL)
-       OR (NEW.tipo_fuente = 'simulada' AND NEW.es_simulada <> 1)
-       OR (NEW.tipo_fuente IN ('oficial del cliente', 'declaración del profesional', 'tercero')
-           AND NEW.es_simulada <> 0) THEN
+       OR (NEW.tipo_fuente = 'simulada' AND NEW.es_simulada <> 1) THEN
         SIGNAL SQLSTATE '45000'
-            SET MESSAGE_TEXT = 'El código y tipo de FUENTE deben coincidir con es_simulada.';
+            SET MESSAGE_TEXT = 'El código de FUENTE debe coincidir con es_simulada; el tipo de fuente es independiente.';
     END IF;
 END$$
 
@@ -508,7 +504,9 @@ BEGIN
         WHERE persona_id = NEW.sujeto_persona_id;
     END IF;
 
-    IF v_fuente_simulada = 1 AND v_sujeto_simulado <> 1 THEN
+    IF v_fuente_simulada = 1
+       AND NEW.sujeto_tipo <> 'organizacion'
+       AND v_sujeto_simulado <> 1 THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Una fuente simulada solo puede respaldar sujetos simulados.';
     END IF;

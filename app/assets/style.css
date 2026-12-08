@@ -135,6 +135,55 @@ textarea {
     font: inherit;
 }
 
+input[type="checkbox"] {
+    width: auto;
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.extractor-form {
+    display: grid;
+    gap: 1rem;
+}
+
+.extractor-form .field-error {
+    margin-top: 0.15rem;
+}
+
+.table-scroll {
+    overflow-x: auto;
+}
+
+.extraction-table,
+.verification-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.extraction-table th,
+.extraction-table td,
+.verification-table th,
+.verification-table td {
+    padding: 0.6rem;
+    border: 1px solid #d6e0e5;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.extraction-table th,
+.verification-table th {
+    background: #edf3f6;
+}
+
+.extraction-summary {
+    margin-bottom: 1.25rem;
+}
+
 input[readonly] {
     color: #43545e;
     background: #edf1f3;
