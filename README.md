@@ -33,6 +33,12 @@ El resultado conserva trazabilidad, estados de evidencia y vigencia, sin declara
 | [database/schema.sql](database/schema.sql) | Esquema MySQL/MariaDB con restricciones, claves foráneas y triggers. |
 | [database/seed.sql](database/seed.sql) | Datos iniciales para el caso PREVERIX. |
 | [app/](app/) | Aplicación PHP: expediente, directorio, detalle y afirmaciones. |
+| [prompts/](prompts/) | Prompt versionado del extractor de afirmaciones. |
+| [mcp/](mcp/) | Servidor MCP FastMCP de consultas de solo lectura y guía de instalación. |
+| [.vscode/mcp.json](.vscode/mcp.json) | Configuración local del servidor MCP para Visual Studio Code, sin contraseñas. |
+| [.env.example](.env.example) | Plantilla de variables locales; contiene marcadores, no claves reales. |
+| [docs/pruebas-dia4.md](docs/pruebas-dia4.md) | Resultados observados y veredictos de las pruebas E1–E5 del Día 4. |
+| [docs/bitacora-dia4.md](docs/bitacora-dia4.md) | Versiones de prompt, reglas del verificador, enmiendas y prompts del Día 4. |
 | [docs/bitacora-dia3.md](docs/bitacora-dia3.md) | Prompts, fragmentos explicados, tareas, enmiendas y fuentes oficiales del día 3. |
 
 ## Instalación
@@ -72,6 +78,23 @@ El resultado conserva trazabilidad, estados de evidencia y vigencia, sin declara
 | P2 Directorio | `app/directorio.php` | Consultar cargos y personas con filtros y estados de evidencia. |
 | P3 Detalle con evidencia | `app/detalle.php` | Ver afirmaciones, fuentes y versiones de un cargo o una persona. Se abre desde «Ver detalle» en el Directorio. |
 | P4 Registrar o corregir afirmación | `app/afirmacion.php` | Registrar una afirmación o crear una nueva versión al corregirla. |
+| Extraer afirmaciones | `app/extraer.php` | Proponer afirmaciones con Gemini, verificarlas con reglas PHP y registrar aceptadas y descartadas. |
+
+## Motor de IA
+
+### Configurar Gemini
+
+1. Copia `.env.example` como `.env` en la raíz del proyecto:
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+2. Edita `.env` localmente y reemplaza `GEMINI_API_KEY` por tu clave de Google AI Studio. Configura `GEMINI_MODEL` con un modelo disponible para esa clave. No compartas `.env` ni subas ese archivo a Git.
+3. Inicia Apache y MySQL en XAMPP, abre la aplicación y entra en **Extraer afirmaciones**.
+4. Registra o selecciona una fuente, pega el texto fuente y pulsa **Extraer**. La pantalla muestra el modelo y prompt usados, las propuestas verificadas, las aceptadas, los descartes y las instrucciones detectadas. Las fuentes y resultados se guardan en la base `preverix`.
+
+### Consultas desde el chat con MCP
+
+El servidor MCP permite buscar cargos y consultar las afirmaciones por código; funciona con un usuario MySQL separado de solo lectura. Sigue [mcp/README.md](mcp/README.md) para instalar dependencias, crear el usuario, configurar las variables `MCP_DB_*` en `.env` y activar `preverix` en el chat de Visual Studio Code. No pongas contraseñas en `.vscode/mcp.json`.
 
 ### Datos y reinicio
 
