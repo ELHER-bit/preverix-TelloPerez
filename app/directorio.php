@@ -20,6 +20,7 @@ $evidenceStates = [
 $validityStates = ['vigente con evidencia', 'vigencia pendiente', 'histórico'];
 $filterErrors = [];
 $pageError = null;
+$organizaciones = [];
 $cargos = [];
 $personas = [];
 
@@ -70,6 +71,43 @@ $hasAssertionFilter = $filters['estado_evidencia'] !== null || $filters['estado_
 try {
     $pdo = database_connection();
 
+    $organizationStatement = $pdo->prepare(
+        'SELECT organizacion_id, razon_social, nombre_comercial, dominio_oficial
+         FROM organizacion
+         ORDER BY razon_social'
+    );
+    $organizationStatement->execute();
+    $organizaciones = $organizationStatement->fetchAll();
+
+    $organizationAssertionsStatement = $pdo->prepare(
+        'SELECT atributo, estado_evidencia, estado_vigencia
+         FROM afirmacion
+         WHERE (
+                (sujeto_tipo = :organization_subject_type
+                 AND sujeto_organizacion_id = :organization_subject_id)
+                OR (sujeto_tipo IS NULL AND sujeto = :organization_legacy_subject)
+           )
+           AND es_historico = 0
+           AND estado_vigencia <> :organization_historical_status
+           AND (:organization_filter_evidence = 0 OR estado_evidencia = :organization_evidence)
+           AND (:organization_filter_validity = 0 OR estado_vigencia = :organization_validity)
+         ORDER BY atributo, version DESC, afirmacion_id DESC'
+    );
+    foreach ($organizaciones as &$organizacion) {
+        $organizationAssertionsStatement->execute([
+            'organization_subject_type' => 'organizacion',
+            'organization_subject_id' => (int) $organizacion['organizacion_id'],
+            'organization_legacy_subject' => $organizacion['razon_social'],
+            'organization_historical_status' => 'histórico',
+            'organization_filter_evidence' => $filters['estado_evidencia'] === null ? 0 : 1,
+            'organization_evidence' => $filters['estado_evidencia'] ?? '',
+            'organization_filter_validity' => $filters['estado_vigencia'] === null ? 0 : 1,
+            'organization_validity' => $filters['estado_vigencia'] ?? '',
+        ]);
+        $organizacion['afirmaciones'] = $organizationAssertionsStatement->fetchAll();
+    }
+    unset($organizacion);
+
     $cargoStatement = $pdo->prepare(
         'SELECT c.cargo_id, c.codigo, c.es_simulada, c.titulo_original, c.idioma, c.traduccion,
                 c.familia_funcional, c.nivel,
@@ -86,10 +124,13 @@ try {
                 OR EXISTS (
                     SELECT 1
                     FROM afirmacion a
-                    WHERE a.sujeto = CASE
-                        WHEN c.codigo IS NULL THEN CONCAT(\'CARGO:\', c.cargo_id)
-                        ELSE c.codigo
-                    END
+                    WHERE (
+                            (a.sujeto_tipo = \'cargo\' AND a.sujeto_cargo_id = c.cargo_id)
+                            OR (a.sujeto_tipo IS NULL AND a.sujeto = CASE
+                                WHEN c.codigo IS NULL THEN CONCAT(\'CARGO:\', c.cargo_id)
+                                ELSE c.codigo
+                            END)
+                    )
                       AND a.es_historico = 0
                       AND a.estado_vigencia <> :cargo_historical_status
                       AND (:cargo_filter_evidence = 0 OR a.estado_evidencia = :cargo_evidence)
@@ -165,7 +206,10 @@ try {
                 OR EXISTS (
                     SELECT 1
                     FROM afirmacion a
-                    WHERE a.sujeto = p.identificador
+                    WHERE (
+                            (a.sujeto_tipo = \'persona\' AND a.sujeto_persona_id = p.persona_id)
+                            OR (a.sujeto_tipo IS NULL AND a.sujeto = p.identificador)
+                    )
                       AND a.es_historico = 0
                       AND a.estado_vigencia <> :person_historical_status
                       AND (:person_filter_evidence = 0 OR a.estado_evidencia = :person_evidence)
@@ -216,7 +260,11 @@ try {
     $assertionFilter = $pdo->prepare(
         'SELECT atributo, estado_evidencia, estado_vigencia
          FROM afirmacion
-         WHERE sujeto = :sujeto
+         WHERE (
+                (:filter_cargo = 1 AND sujeto_tipo = \'cargo\' AND sujeto_cargo_id = :cargo_id)
+                OR (:filter_persona = 1 AND sujeto_tipo = \'persona\' AND sujeto_persona_id = :persona_id)
+                OR (sujeto_tipo IS NULL AND sujeto = :legacy_subject)
+           )
            AND es_historico = 0
            AND estado_vigencia <> :historical_status
            AND (:filter_evidence = 0 OR estado_evidencia = :evidence_value)
@@ -226,7 +274,11 @@ try {
 
     foreach ($cargos as &$cargo) {
         $assertionFilter->execute([
-            'sujeto' => $cargo['sujeto'],
+            'filter_cargo' => 1,
+            'cargo_id' => $cargo['cargo_id'],
+            'filter_persona' => 0,
+            'persona_id' => 0,
+            'legacy_subject' => $cargo['sujeto'],
             'historical_status' => 'histórico',
             'filter_evidence' => $filters['estado_evidencia'] === null ? 0 : 1,
             'evidence_value' => $filters['estado_evidencia'] ?? '',
@@ -239,7 +291,11 @@ try {
 
     foreach ($personas as &$persona) {
         $assertionFilter->execute([
-            'sujeto' => $persona['identificador'],
+            'filter_cargo' => 0,
+            'cargo_id' => 0,
+            'filter_persona' => 1,
+            'persona_id' => $persona['persona_id'],
+            'legacy_subject' => $persona['identificador'],
             'historical_status' => 'histórico',
             'filter_evidence' => $filters['estado_evidencia'] === null ? 0 : 1,
             'evidence_value' => $filters['estado_evidencia'] ?? '',
@@ -322,6 +378,33 @@ require __DIR__ . '/includes/header.php';
 </form>
 
 <?php if ($pageError === null): ?>
+    <section class="directory-section" aria-labelledby="organizacion-heading">
+        <h2 id="organizacion-heading">Organización</h2>
+        <?php if ($organizaciones === []): ?>
+            <p class="empty-state">Sin resultados</p>
+        <?php else: ?>
+            <div class="directory-grid">
+                <?php foreach ($organizaciones as $organizacion): ?>
+                    <article class="directory-card">
+                        <div class="directory-card-heading">
+                            <h3><?= h($organizacion['nombre_comercial']) ?></h3>
+                        </div>
+                        <p><?= h($organizacion['razon_social']) ?></p>
+                        <?php if ($organizacion['dominio_oficial'] !== null): ?>
+                            <p>Dominio oficial: <?= h($organizacion['dominio_oficial']) ?></p>
+                        <?php endif; ?>
+                        <h4>Afirmaciones vigentes</h4>
+                        <?php render_directory_assertions($organizacion['afirmaciones']); ?>
+                        <a class="detail-link" href="detalle.php?<?= h(http_build_query([
+                            'tipo' => 'organizacion',
+                            'id' => $organizacion['organizacion_id'],
+                        ])) ?>">Ver detalle</a>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </section>
+
     <section class="directory-section" aria-labelledby="cargos-heading">
         <h2 id="cargos-heading">Cargos</h2>
         <?php if ($cargos === []): ?>

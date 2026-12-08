@@ -30,12 +30,16 @@ $evidenceStates = [
 $validityStates = $isCorrection
     ? ['vigente con evidencia', 'vigencia pendiente']
     : ['vigente con evidencia', 'vigencia pendiente', 'histórico'];
+$claimAttributes = ['titulo', 'familia', 'nivel', 'sede', 'funcion', 'vinculo', 'canal', 'experiencia'];
 $formValues = [
     'sujeto_ref' => '',
     'atributo' => '',
     'valor' => '',
     'texto_literal' => '',
     'fuente_id' => '',
+    'idioma' => '',
+    'traduccion_es' => '',
+    'es_vacante' => '',
     'estado_evidencia' => 'Pendiente o en conflicto',
     'estado_vigencia' => 'vigencia pendiente',
 ];
@@ -81,7 +85,7 @@ try {
         $personas = $personaStatement->fetchAll();
 
         $sourceStatement = $pdo->prepare(
-            'SELECT fuente_id, codigo, es_simulada, enlace, documento
+            'SELECT fuente_id, codigo, es_simulada, tipo_fuente, enlace, documento
              FROM fuente
              ORDER BY codigo, fuente_id'
         );
@@ -94,6 +98,10 @@ try {
                 'tipo' => 'organizacion',
                 'id' => $id,
                 'sujeto' => (string) $organization['razon_social'],
+                'sujeto_tipo' => 'organizacion',
+                'sujeto_organizacion_id' => $id,
+                'sujeto_cargo_id' => null,
+                'sujeto_persona_id' => null,
                 'etiqueta' => (string) $organization['nombre_comercial'] . ' (' . $organization['razon_social'] . ')',
                 'organizacion_id' => $id,
                 'source_kind' => 'real',
@@ -107,6 +115,10 @@ try {
                 'tipo' => 'cargo',
                 'id' => $id,
                 'sujeto' => $cargo['codigo'] ?? 'CARGO:' . $id,
+                'sujeto_tipo' => 'cargo',
+                'sujeto_organizacion_id' => null,
+                'sujeto_cargo_id' => $id,
+                'sujeto_persona_id' => null,
                 'etiqueta' => (string) $cargo['titulo_original']
                     . ($cargo['codigo'] === null ? '' : ' (' . $cargo['codigo'] . ')'),
                 'organizacion_id' => (int) $cargo['organizacion_id'],
@@ -121,6 +133,10 @@ try {
                 'tipo' => 'persona',
                 'id' => $id,
                 'sujeto' => (string) $persona['identificador'],
+                'sujeto_tipo' => 'persona',
+                'sujeto_organizacion_id' => null,
+                'sujeto_cargo_id' => null,
+                'sujeto_persona_id' => $id,
                 'etiqueta' => (string) ($persona['nombre_ficticio'] ?: $persona['identificador']),
                 'organizacion_id' => null,
                 'source_kind' => $simulated ? 'simulada' : 'real',
@@ -129,17 +145,17 @@ try {
 
         foreach ($sources as $source) {
             $sourceId = (int) $source['fuente_id'];
-            $source['source_kind'] = (int) $source['es_simulada'] === 1
-                ? 'simulada'
-                : 'real';
+            $source['source_kind'] = (int) $source['es_simulada'] === 1 ? 'simulada' : 'real';
             $sourceMap[$sourceId] = $source;
         }
 
         if ($isCorrection) {
             $existingStatement = $pdo->prepare(
                 'SELECT afirmacion_id, afirmacion_padre_id, organizacion_id, fuente_id,
-                        sujeto, atributo, valor, texto_literal, estado_evidencia,
-                        estado_vigencia, version, es_historico
+                        extraccion_id, sujeto_tipo, sujeto_organizacion_id,
+                        sujeto_cargo_id, sujeto_persona_id, sujeto, atributo,
+                        clave_logica, valor, texto_literal, idioma, traduccion_es,
+                        es_vacante, estado_evidencia, estado_vigencia, version, es_historico
                  FROM afirmacion
                  WHERE afirmacion_id = :afirmacion_id'
             );
@@ -153,12 +169,18 @@ try {
                 http_response_code(409);
                 $pageError = 'Esta versión ya es histórica. Abre el detalle y corrige la versión vigente.';
             } else {
-                foreach ($targets as $candidate) {
-                    if ($candidate['sujeto'] === $currentAssertion['sujeto']) {
-                        $target = $candidate;
-                        break;
-                    }
+                $targetId = null;
+                if ($currentAssertion['sujeto_tipo'] === 'organizacion') {
+                    $targetId = $currentAssertion['sujeto_organizacion_id'];
+                } elseif ($currentAssertion['sujeto_tipo'] === 'cargo') {
+                    $targetId = $currentAssertion['sujeto_cargo_id'];
+                } elseif ($currentAssertion['sujeto_tipo'] === 'persona') {
+                    $targetId = $currentAssertion['sujeto_persona_id'];
                 }
+                $targetRef = $targetId === null
+                    ? ''
+                    : $currentAssertion['sujeto_tipo'] . ':' . (int) $targetId;
+                $target = $targets[$targetRef] ?? null;
 
                 if ($target === null) {
                     http_response_code(409);
@@ -172,6 +194,11 @@ try {
                         'valor' => (string) $currentAssertion['valor'],
                         'texto_literal' => (string) $currentAssertion['texto_literal'],
                         'fuente_id' => (string) $currentAssertion['fuente_id'],
+                        'idioma' => (string) ($currentAssertion['idioma'] ?? ''),
+                        'traduccion_es' => (string) ($currentAssertion['traduccion_es'] ?? ''),
+                        'es_vacante' => $currentAssertion['es_vacante'] === null
+                            ? ''
+                            : (string) (int) $currentAssertion['es_vacante'],
                         'estado_evidencia' => (string) $currentAssertion['estado_evidencia'],
                         'estado_vigencia' => (string) $currentAssertion['estado_vigencia'],
                     ];
@@ -193,6 +220,9 @@ try {
             $formValues['valor'] = posted_string('valor');
             $formValues['texto_literal'] = posted_string('texto_literal');
             $formValues['fuente_id'] = posted_string('fuente_id');
+            $formValues['idioma'] = posted_string('idioma');
+            $formValues['traduccion_es'] = posted_string('traduccion_es');
+            $formValues['es_vacante'] = posted_string('es_vacante');
             $formValues['estado_evidencia'] = posted_string('estado_evidencia');
             $formValues['estado_vigencia'] = posted_string('estado_vigencia');
 
@@ -218,16 +248,23 @@ try {
             }
 
             $attribute = $formValues['atributo'];
-            if (!$isCorrection && $attribute === '') {
-                $formErrors['atributo'] = 'El atributo es obligatorio.';
-            } elseif (!$isCorrection && text_length($attribute) > 255) {
-                $formErrors['atributo'] = 'El atributo no puede superar 255 caracteres.';
+            if (!$isCorrection && !in_array($attribute, $claimAttributes, true)) {
+                $formErrors['atributo'] = 'Selecciona un atributo permitido.';
             }
             if ($formValues['valor'] === '') {
                 $formErrors['valor'] = 'El valor es obligatorio.';
             }
             if ($formValues['texto_literal'] === '') {
                 $formErrors['texto_literal'] = 'El texto literal es obligatorio.';
+            }
+            if ($formValues['idioma'] !== '' && !in_array($formValues['idioma'], ['es', 'en'], true)) {
+                $formErrors['idioma'] = 'Selecciona un idioma permitido.';
+            }
+            if (text_length($formValues['traduccion_es']) > 255) {
+                $formErrors['traduccion_es'] = 'La traducción no puede superar 255 caracteres.';
+            }
+            if (!in_array($formValues['es_vacante'], ['', '0', '1'], true)) {
+                $formErrors['es_vacante'] = 'Selecciona un valor permitido para vacante.';
             }
             if (!in_array($formValues['estado_evidencia'], $evidenceStates, true)) {
                 $formErrors['estado_evidencia'] = 'Selecciona un estado de evidencia permitido.';
@@ -241,10 +278,9 @@ try {
             $sourceId = ctype_digit($formValues['fuente_id']) ? (int) $formValues['fuente_id'] : 0;
             if ($sourceId < 1 || !isset($sourceMap[$sourceId])) {
                 $formErrors['fuente_id'] = 'Selecciona una fuente existente.';
-            } elseif ($targetKind === null || $sourceMap[$sourceId]['source_kind'] !== $targetKind) {
-                $formErrors['fuente_id'] = $targetKind === 'simulada'
-                    ? 'Un cargo o persona simulados solo pueden usar fuentes simuladas.'
-                    : 'Este sujeto debe usar una fuente real.';
+            } elseif ($targetKind === null
+                || ($sourceMap[$sourceId]['source_kind'] === 'simulada' && $targetKind !== 'simulada')) {
+                $formErrors['fuente_id'] = 'Una fuente simulada solo puede respaldar sujetos simulados.';
             }
 
             if (!$isCorrection && $target !== null && ctype_digit($selectedOrganizationId)) {
@@ -263,6 +299,8 @@ try {
                     if ($isCorrection) {
                         $lockStatement = $pdo->prepare(
                             'SELECT afirmacion_id, organizacion_id, sujeto, atributo,
+                                    sujeto_tipo, sujeto_organizacion_id, sujeto_cargo_id,
+                                    sujeto_persona_id, clave_logica, extraccion_id,
                                     version, es_historico
                              FROM afirmacion
                              WHERE afirmacion_id = :afirmacion_id
@@ -277,14 +315,13 @@ try {
                         $latestStatement = $pdo->prepare(
                             'SELECT afirmacion_id, version
                              FROM afirmacion
-                             WHERE sujeto = :sujeto AND atributo = :atributo
+                             WHERE clave_logica = :clave_logica
                              ORDER BY version DESC
                              LIMIT 1
                              FOR UPDATE'
                         );
                         $latestStatement->execute([
-                            'sujeto' => $lockedAssertion['sujeto'],
-                            'atributo' => $lockedAssertion['atributo'],
+                            'clave_logica' => $lockedAssertion['clave_logica'],
                         ]);
                         $latestAssertion = $latestStatement->fetch();
                         if (
@@ -310,12 +347,18 @@ try {
 
                         $insertStatement = $pdo->prepare(
                             'INSERT INTO afirmacion (
-                                afirmacion_padre_id, organizacion_id, fuente_id, sujeto,
-                                atributo, valor, texto_literal, estado_evidencia,
+                                afirmacion_padre_id, organizacion_id, fuente_id, extraccion_id,
+                                sujeto_tipo, sujeto_organizacion_id, sujeto_cargo_id,
+                                sujeto_persona_id, sujeto, atributo, clave_logica,
+                                valor, texto_literal, idioma, traduccion_es, es_inferencia,
+                                es_vacante, estado_evidencia,
                                 estado_vigencia, version, es_historico
                              ) VALUES (
-                                :afirmacion_padre_id, :organizacion_id, :fuente_id, :sujeto,
-                                :atributo, :valor, :texto_literal, :estado_evidencia,
+                                :afirmacion_padre_id, :organizacion_id, :fuente_id, :extraccion_id,
+                                :sujeto_tipo, :sujeto_organizacion_id, :sujeto_cargo_id,
+                                :sujeto_persona_id, :sujeto, :atributo, :clave_logica,
+                                :valor, :texto_literal, :idioma, :traduccion_es, :es_inferencia,
+                                :es_vacante, :estado_evidencia,
                                 :estado_vigencia, :version, 0
                              )'
                         );
@@ -323,10 +366,20 @@ try {
                             'afirmacion_padre_id' => $correctionId,
                             'organizacion_id' => (int) $lockedAssertion['organizacion_id'],
                             'fuente_id' => $sourceId,
+                            'extraccion_id' => $lockedAssertion['extraccion_id'],
+                            'sujeto_tipo' => $lockedAssertion['sujeto_tipo'],
+                            'sujeto_organizacion_id' => $lockedAssertion['sujeto_organizacion_id'],
+                            'sujeto_cargo_id' => $lockedAssertion['sujeto_cargo_id'],
+                            'sujeto_persona_id' => $lockedAssertion['sujeto_persona_id'],
                             'sujeto' => $lockedAssertion['sujeto'],
                             'atributo' => $lockedAssertion['atributo'],
+                            'clave_logica' => $lockedAssertion['clave_logica'],
                             'valor' => $formValues['valor'],
                             'texto_literal' => $formValues['texto_literal'],
+                            'idioma' => $formValues['idioma'] === '' ? null : $formValues['idioma'],
+                            'traduccion_es' => $formValues['traduccion_es'] === '' ? null : $formValues['traduccion_es'],
+                            'es_inferencia' => $formValues['estado_evidencia'] === 'Sugerido por PREVERIX' ? 1 : 0,
+                            'es_vacante' => $formValues['es_vacante'] === '' ? null : (int) $formValues['es_vacante'],
                             'estado_evidencia' => $formValues['estado_evidencia'],
                             'estado_vigencia' => $formValues['estado_vigencia'],
                             'version' => (int) $lockedAssertion['version'] + 1,
@@ -337,22 +390,36 @@ try {
                             : (int) $target['organizacion_id'];
                         $insertStatement = $pdo->prepare(
                             'INSERT INTO afirmacion (
-                                afirmacion_padre_id, organizacion_id, fuente_id, sujeto,
-                                atributo, valor, texto_literal, estado_evidencia,
+                                afirmacion_padre_id, organizacion_id, fuente_id, extraccion_id,
+                                sujeto_tipo, sujeto_organizacion_id, sujeto_cargo_id,
+                                sujeto_persona_id, sujeto, atributo, clave_logica,
+                                valor, texto_literal, idioma, traduccion_es, es_inferencia,
+                                es_vacante, estado_evidencia,
                                 estado_vigencia, version, es_historico
                              ) VALUES (
-                                NULL, :organizacion_id, :fuente_id, :sujeto,
-                                :atributo, :valor, :texto_literal, :estado_evidencia,
+                                NULL, :organizacion_id, :fuente_id, NULL,
+                                :sujeto_tipo, :sujeto_organizacion_id, :sujeto_cargo_id,
+                                :sujeto_persona_id, :sujeto, :atributo, NULL,
+                                :valor, :texto_literal, :idioma, :traduccion_es, :es_inferencia,
+                                :es_vacante, :estado_evidencia,
                                 :estado_vigencia, 1, :es_historico
                              )'
                         );
                         $insertStatement->execute([
                             'organizacion_id' => $organizationId,
                             'fuente_id' => $sourceId,
+                            'sujeto_tipo' => $target['sujeto_tipo'],
+                            'sujeto_organizacion_id' => $target['sujeto_organizacion_id'],
+                            'sujeto_cargo_id' => $target['sujeto_cargo_id'],
+                            'sujeto_persona_id' => $target['sujeto_persona_id'],
                             'sujeto' => $target['sujeto'],
                             'atributo' => $formValues['atributo'],
                             'valor' => $formValues['valor'],
                             'texto_literal' => $formValues['texto_literal'],
+                            'idioma' => $formValues['idioma'] === '' ? null : $formValues['idioma'],
+                            'traduccion_es' => $formValues['traduccion_es'] === '' ? null : $formValues['traduccion_es'],
+                            'es_inferencia' => $formValues['estado_evidencia'] === 'Sugerido por PREVERIX' ? 1 : 0,
+                            'es_vacante' => $formValues['es_vacante'] === '' ? null : (int) $formValues['es_vacante'],
                             'estado_evidencia' => $formValues['estado_evidencia'],
                             'estado_vigencia' => $formValues['estado_vigencia'],
                             'es_historico' => $formValues['estado_vigencia'] === 'histórico' ? 1 : 0,
@@ -479,7 +546,12 @@ require __DIR__ . '/includes/header.php';
 
             <div class="field">
                 <label for="atributo">Atributo</label>
-                <input id="atributo" name="atributo" type="text" maxlength="255" value="<?= h($formValues['atributo']) ?>" required>
+                <select id="atributo" name="atributo" required>
+                    <option value="">Selecciona un atributo</option>
+                    <?php foreach ($claimAttributes as $claimAttribute): ?>
+                        <option value="<?= h($claimAttribute) ?>"<?= $formValues['atributo'] === $claimAttribute ? ' selected' : '' ?>><?= h($claimAttribute) ?></option>
+                    <?php endforeach; ?>
+                </select>
                 <?php if (isset($formErrors['atributo'])): ?><p class="field-error"><?= h($formErrors['atributo']) ?></p><?php endif; ?>
             </div>
         <?php endif; ?>
@@ -497,6 +569,32 @@ require __DIR__ . '/includes/header.php';
         </div>
 
         <div class="field">
+            <label for="idioma">Idioma del texto original</label>
+            <select id="idioma" name="idioma">
+                <option value="">No indicado</option>
+                <option value="es"<?= $formValues['idioma'] === 'es' ? ' selected' : '' ?>>Español</option>
+                <option value="en"<?= $formValues['idioma'] === 'en' ? ' selected' : '' ?>>Inglés</option>
+            </select>
+            <?php if (isset($formErrors['idioma'])): ?><p class="field-error"><?= h($formErrors['idioma']) ?></p><?php endif; ?>
+        </div>
+
+        <div class="field">
+            <label for="traduccion_es">Traducción al español</label>
+            <input id="traduccion_es" name="traduccion_es" type="text" maxlength="255" value="<?= h($formValues['traduccion_es']) ?>">
+            <?php if (isset($formErrors['traduccion_es'])): ?><p class="field-error"><?= h($formErrors['traduccion_es']) ?></p><?php endif; ?>
+        </div>
+
+        <div class="field">
+            <label for="es_vacante">¿Es vacante?</label>
+            <select id="es_vacante" name="es_vacante">
+                <option value="">No informado</option>
+                <option value="0"<?= $formValues['es_vacante'] === '0' ? ' selected' : '' ?>>No</option>
+                <option value="1"<?= $formValues['es_vacante'] === '1' ? ' selected' : '' ?>>Sí</option>
+            </select>
+            <?php if (isset($formErrors['es_vacante'])): ?><p class="field-error"><?= h($formErrors['es_vacante']) ?></p><?php endif; ?>
+        </div>
+
+        <div class="field">
             <label for="fuente_id">Fuente</label>
             <select id="fuente_id" name="fuente_id" required>
                 <option value="">Selecciona una fuente existente</option>
@@ -504,14 +602,17 @@ require __DIR__ . '/includes/header.php';
                     <?php
                     $sourceId = (int) $source['fuente_id'];
                     $sourceKind = $sourceMap[$sourceId]['source_kind'];
-                    $hideSource = $targetKind !== null && $sourceKind !== $targetKind;
+                    $hideSource = $targetKind !== null
+                        && $sourceKind === 'simulada'
+                        && $targetKind !== 'simulada';
                     $sourceLabel = $source['documento']
                         ?: $source['codigo']
                         ?: $source['enlace']
                         ?: 'Fuente #' . $sourceId;
+                    $sourceTypeLabel = $source['tipo_fuente'] ?? 'tipo no indicado';
                     ?>
                     <option value="<?= h($sourceId) ?>" data-source-kind="<?= h($sourceKind) ?>"<?= $hideSource ? ' hidden disabled' : '' ?><?= $formValues['fuente_id'] === (string) $sourceId ? ' selected' : '' ?>>
-                        <?= $sourceKind === 'simulada' ? 'Simulado: ' : 'Real: ' ?><?= h($sourceLabel) ?>
+                        <?= $sourceKind === 'simulada' ? 'Simulado · ' : 'Real · ' ?><?= h($sourceTypeLabel) ?> · <?= h($sourceLabel) ?>
                     </option>
                 <?php endforeach; ?>
             </select>
@@ -568,7 +669,8 @@ require __DIR__ . '/includes/header.php';
                     if (option.value === '') {
                         return;
                     }
-                    const allowed = sourceKind !== '' && option.dataset.sourceKind === sourceKind;
+                    const allowed = sourceKind !== ''
+                        && (option.dataset.sourceKind !== 'simulada' || sourceKind === 'simulada');
                     option.hidden = !allowed;
                     option.disabled = !allowed;
                     if (allowed && option.selected) {

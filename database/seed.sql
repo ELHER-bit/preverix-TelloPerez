@@ -21,6 +21,7 @@ INSERT INTO fuente (
     fuente_id,
     codigo,
     es_simulada,
+    tipo_fuente,
     enlace,
     documento,
     autor,
@@ -28,12 +29,12 @@ INSERT INTO fuente (
     fecha_consulta,
     fecha_dato
 ) VALUES
-    (1, NULL, 0, 'https://www.mmg.com/operations/las-bambas/', NULL, NULL, NULL, '2026-12-06', NULL),
-    (2, NULL, 0, 'https://www.lasbambas.com/userfiles/cms/pagina/documento/anexo1-procedimiento-empresarios-proveedores-locales.pdf', NULL, NULL, NULL, '2026-12-06', NULL),
-    (3, NULL, 0, 'https://www.mmg.com/who-we-are/supply-chain/', NULL, NULL, NULL, '2026-12-06', NULL),
-    (4, 'DEMO-FUENTE-01', 1, 'https://demo.invalid/DEMO-FUENTE-01', 'Registro de prueba sintético 01', NULL, NULL, '2026-12-06', '2026-07-06'),
-    (5, 'DEMO-FUENTE-02', 1, 'https://demo.invalid/DEMO-FUENTE-02', 'Registro de prueba sintético 02', NULL, NULL, '2026-12-06', '2024-06-06'),
-    (6, 'DEMO-FUENTE-03', 1, 'https://demo.invalid/DEMO-FUENTE-03', 'Registro de prueba sintético 03', NULL, NULL, '2026-12-06', NULL);
+    (1, NULL, 0, 'oficial del cliente', 'https://www.mmg.com/operations/las-bambas/', NULL, NULL, NULL, '2026-12-06', NULL),
+    (2, NULL, 0, 'oficial del cliente', 'https://www.lasbambas.com/userfiles/cms/pagina/documento/anexo1-procedimiento-empresarios-proveedores-locales.pdf', NULL, NULL, NULL, '2026-12-06', NULL),
+    (3, NULL, 0, 'oficial del cliente', 'https://www.mmg.com/who-we-are/supply-chain/', NULL, NULL, NULL, '2026-12-06', NULL),
+    (4, 'DEMO-FUENTE-01', 1, 'simulada', 'https://demo.invalid/DEMO-FUENTE-01', 'Registro de prueba sintético 01', NULL, NULL, '2026-12-06', '2026-07-06'),
+    (5, 'DEMO-FUENTE-02', 1, 'simulada', 'https://demo.invalid/DEMO-FUENTE-02', 'Registro de prueba sintético 02', NULL, NULL, '2026-12-06', '2024-06-06'),
+    (6, 'DEMO-FUENTE-03', 1, 'simulada', 'https://demo.invalid/DEMO-FUENTE-03', 'Registro de prueba sintético 03', NULL, NULL, '2026-12-06', NULL);
 
 INSERT INTO cargo (
     cargo_id,

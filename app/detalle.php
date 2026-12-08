@@ -64,7 +64,8 @@ if (!is_string($type) || !in_array($type, ['cargo', 'persona', 'organizacion'], 
             }
             $assertionStatement = $pdo->prepare(
                 'SELECT a.afirmacion_id, a.afirmacion_padre_id, a.atributo, a.valor,
-                        a.texto_literal, a.estado_evidencia, a.estado_vigencia,
+                        a.texto_literal, a.idioma, a.traduccion_es, a.es_inferencia,
+                        a.es_vacante, a.clave_logica, a.estado_evidencia, a.estado_vigencia,
                         a.version, a.es_historico,
                         f.fuente_id, f.codigo AS fuente_codigo, f.es_simulada AS fuente_es_simulada,
                         f.enlace AS fuente_enlace,
@@ -72,13 +73,27 @@ if (!is_string($type) || !in_array($type, ['cargo', 'persona', 'organizacion'], 
                         f.fecha_consulta
                  FROM afirmacion a
                  INNER JOIN fuente f ON f.fuente_id = a.fuente_id
-                 WHERE a.sujeto = :subject
-                 ORDER BY a.atributo, a.version, a.afirmacion_id'
+                 WHERE (
+                        (:filter_organization = 1 AND a.sujeto_organizacion_id = :organization_id)
+                        OR (:filter_cargo = 1 AND a.sujeto_cargo_id = :cargo_id)
+                        OR (:filter_person = 1 AND a.sujeto_persona_id = :person_id)
+                        OR (a.sujeto_tipo IS NULL AND a.sujeto = :legacy_subject)
+                 )
+                 ORDER BY a.atributo, a.clave_logica, a.version, a.afirmacion_id'
             );
-            $assertionStatement->execute(['subject' => $subject]);
+            $assertionStatement->execute([
+                'filter_organization' => $type === 'organizacion' ? 1 : 0,
+                'organization_id' => $type === 'organizacion' ? $id : 0,
+                'filter_cargo' => $type === 'cargo' ? 1 : 0,
+                'cargo_id' => $type === 'cargo' ? $id : 0,
+                'filter_person' => $type === 'persona' ? 1 : 0,
+                'person_id' => $type === 'persona' ? $id : 0,
+                'legacy_subject' => $subject,
+            ]);
 
             foreach ($assertionStatement->fetchAll() as $assertion) {
-                $assertionGroups[$assertion['atributo']][] = $assertion;
+                $groupKey = $assertion['atributo'] . ':' . $assertion['clave_logica'];
+                $assertionGroups[$groupKey][] = $assertion;
             }
         }
     } catch (PDOException $exception) {
@@ -144,8 +159,9 @@ require __DIR__ . '/includes/header.php';
         <?php if ($assertionGroups === []): ?>
             <p class="empty-state">Este registro todavía no tiene afirmaciones.</p>
         <?php else: ?>
-            <?php foreach ($assertionGroups as $attribute => $versions): ?>
+            <?php foreach ($assertionGroups as $versions): ?>
                 <?php
+                $attribute = (string) $versions[0]['atributo'];
                 $correctionId = null;
                 foreach ($versions as $versionRow) {
                     if ((int) $versionRow['es_historico'] === 0) {
@@ -181,6 +197,18 @@ require __DIR__ . '/includes/header.php';
                                 <dd><?= nl2br(h($versionRow['valor'])) ?></dd>
                                 <dt>Texto literal</dt>
                                 <dd><?= nl2br(h($versionRow['texto_literal'])) ?></dd>
+                                <?php if ($versionRow['idioma'] !== null): ?>
+                                    <dt>Idioma</dt>
+                                    <dd><?= h($versionRow['idioma']) ?></dd>
+                                <?php endif; ?>
+                                <?php if ($versionRow['traduccion_es'] !== null): ?>
+                                    <dt>Traducción al español</dt>
+                                    <dd><?= h($versionRow['traduccion_es']) ?></dd>
+                                <?php endif; ?>
+                                <?php if ($versionRow['es_vacante'] !== null): ?>
+                                    <dt>Vacante</dt>
+                                    <dd><?= (int) $versionRow['es_vacante'] === 1 ? 'Sí' : 'No' ?></dd>
+                                <?php endif; ?>
                                 <dt>Estado de evidencia</dt>
                                 <dd><?= h($versionRow['estado_evidencia']) ?></dd>
                                 <dt>Vigencia</dt>
