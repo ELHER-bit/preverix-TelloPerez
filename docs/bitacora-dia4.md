@@ -2,13 +2,13 @@
 
 ## A. Versiones del prompt del extractor
 
-En `prompts/` existe un solo archivo: [`extractor_v1.md`](../prompts/extractor_v1.md), versión v1. No hay un archivo de versión anterior separado.
+Revisé `prompts/` y encontré un solo archivo: [`extractor_v1.md`](../prompts/extractor_v1.md), versión v1. No guardé una versión anterior como archivo separado.
 
-El encabezado del archivo registra estos cambios respecto de la primera versión: se precisó que una inferencia debe derivarse directamente del texto y no completar datos ausentes; se añadió el texto fuente de ejemplo para detectar instrucciones; se indicó omitir afirmaciones cuyo idioma original no sea español ni inglés; y se distinguió el cargo actual que ocupa una persona de su título personal. No se encontró una versión v2 en el directorio.
+En el encabezado del archivo registré los cambios de esta versión: precisé que una inferencia debe derivarse directamente del texto y no completar datos ausentes; añadí el texto fuente de ejemplo para detectar instrucciones; indiqué que se omitan afirmaciones cuyo idioma original no sea español ni inglés; y distinguí el cargo actual de una persona de su título personal. No encontré una versión v2 en el directorio.
 
 ## B. Reglas VR-1 a VR-8
 
-Verificadas contra los nombres de funciones y comentarios del código actual.
+Verifiqué esta tabla contra los nombres de funciones y los comentarios del código actual.
 
 | Regla | Archivo | Función |
 |---|---|---|
@@ -24,22 +24,22 @@ Verificadas contra los nombres de funciones y comentarios del código actual.
 
 ## C. Enmiendas a `design.md`
 
-Transcripción de la sección «Enmiendas del Día 4» de [`design.md`](../.kiro/specs/preverix-pmv/design.md):
+Tomé las diez enmiendas de la sección «Enmiendas del Día 4» de [`design.md`](../.kiro/specs/preverix-pmv/design.md) y las registré en primera persona:
 
-1. **Procedencia de fuentes:** `es_simulada` identifica si el registro es ficticio, mientras `tipo_fuente` conserva la categoría de evidencia («oficial del cliente», «declaración del profesional» o «tercero»). Se permite combinar una categoría con `es_simulada = 1` para pruebas; el valor legado «simulada» sigue representando una fuente sin categoría y VR-4 le asigna «Pendiente o en conflicto».
-2. **Sujetos tipados:** antes `AFIRMACION.sujeto` era texto sin relación al registro. Ahora se añade `sujeto_tipo` y referencias nullable a organización, cargo o persona, con una regla que permite legado sin referencias o exactamente una referencia tipada. Así se resuelve el sujeto sin depender solo de su etiqueta.
-3. **Datos extraídos:** antes no había campos de idioma/traducción por afirmación, inferencia ni vacante. Ahora se añaden `idioma`, `traduccion_es`, `es_inferencia` y `es_vacante` nullable, para conservar el contrato y no romper la semilla anterior.
-4. **Identidad lógica y versiones:** antes la unicidad era `(sujeto, atributo, version)`, que impedía guardar varios hechos del mismo atributo. Ahora se usa `(sujeto_tipo, sujeto, atributo, clave_logica, version)`. Una clave UUID identifica un hecho y se conserva al corregirlo; cada experiencia o función independiente tiene su propia clave.
-5. **Auditoría del extractor:** antes el diseño mencionaba rechazos/anomalías, pero no almacenaba su detalle. Ahora `EXTRACCION`, `INSTRUCCION_DETECTADA` y `AFIRMACION_DESCARTADA` registran ejecución, instrucciones como datos no confiables y la regla/motivo de cada descarte. Las afirmaciones guardan opcionalmente la extracción que las produjo.
-6. **Procedencia de sedes y vínculos:** antes esas filas no apuntaban a fuente. Ahora agregan `fuente_id` nullable; `SEDE` también puede llevar código DEMO e indicador de simulación para preservar el origen sintético sin cambiar filas existentes.
-7. **Regla de fuente simulada:** antes la fuente y el sujeto debían tener el mismo indicador de simulación. Ahora una fuente simulada puede producir afirmaciones sobre sujetos simulados; un sujeto simulado también puede sustentarse en fuente real de tercero/declaración y conserva su etiqueta DEMO. La excepción para la organización única del expediente se registra en la enmienda 9.
-8. **Pantallas:** antes P2 solo mostraba cargos y personas, P3 no mostraba idioma/traducción por afirmación y P4 corregía por sujeto+atributo. Ahora P2 incluye Organización, P3 muestra esos campos cuando existen y P4 conserva `clave_logica` en cada corrección.
-9. **Afirmaciones de organización desde fuente simulada:** antes el trigger rechazaba una afirmación de una fuente simulada sobre la organización real del expediente. Ahora permite esa referencia a la organización única, sin convertirla en simulada ni añadirle código; la afirmación conserva su fuente simulada, que se muestra como «Simulado». La excepción es necesaria porque la organización del expediente no tiene campos DEMO y no debe duplicarse.
-10. **Categoría y simulación de fuente:** antes marcar una fuente como simulada sobrescribía su categoría y VR-4 no podía distinguir entre fuente oficial, declaración profesional y tercero. Ahora `es_simulada` y `tipo_fuente` son independientes; las fuentes de prueba conservan su categoría para asignar el estado de evidencia, sin perder el indicador ni el código DEMO-.
+1. **Procedencia de fuentes:** separé `es_simulada`, que identifica un registro ficticio, de `tipo_fuente`, que conserva la categoría de evidencia («oficial del cliente», «declaración del profesional» o «tercero»). Permití combinar una categoría con `es_simulada = 1` en pruebas. Conservé «simulada» como valor legado sin categoría; VR-4 le asigna «Pendiente o en conflicto».
+2. **Sujetos tipados:** reemplacé la identificación basada solo en el texto `AFIRMACION.sujeto` al añadir `sujeto_tipo` y referencias nullable a organización, cargo o persona. Mantuve la posibilidad de legado sin referencias o con exactamente una referencia tipada.
+3. **Datos extraídos:** añadí `idioma`, `traduccion_es`, `es_inferencia` y `es_vacante` nullable para conservar los datos extraídos sin romper la semilla anterior.
+4. **Identidad lógica y versiones:** reemplacé la unicidad `(sujeto, atributo, version)`, que impedía varios hechos del mismo atributo, por `(sujeto_tipo, sujeto, atributo, clave_logica, version)`. Uso una clave UUID por hecho y la conservo al corregirlo; cada experiencia o función independiente mantiene su clave.
+5. **Auditoría del extractor:** añadí `EXTRACCION`, `INSTRUCCION_DETECTADA` y `AFIRMACION_DESCARTADA` para registrar las ejecuciones, las instrucciones como datos no confiables y la regla y el motivo de cada descarte. Las afirmaciones pueden guardar la extracción que las produjo.
+6. **Procedencia de sedes y vínculos:** añadí `fuente_id` nullable a esas filas. También permití que `SEDE` tenga un código DEMO y un indicador de simulación para conservar el origen sintético sin cambiar filas existentes.
+7. **Regla de fuente simulada:** permití que una fuente simulada respalde afirmaciones sobre sujetos simulados y que un sujeto simulado tenga una fuente real de tercero o declaración, conservando su etiqueta DEMO. Documenté aparte la excepción de la organización única del expediente.
+8. **Pantallas:** actualicé P2 para incluir Organización, P3 para mostrar idioma y traducción cuando existan, y P4 para conservar `clave_logica` en cada corrección.
+9. **Afirmaciones de organización desde fuente simulada:** modifiqué el trigger para permitir que una fuente simulada se refiera a la organización única real, sin convertirla en simulada ni asignarle un código. La afirmación conserva la fuente simulada y su etiqueta visible.
+10. **Categoría y simulación de fuente:** corregí el registro para que marcar una fuente como simulada no sobrescriba su categoría. Ahora `es_simulada` y `tipo_fuente` son independientes; así puedo asignar el estado según la categoría y conservar el código DEMO-.
 
 ## D. Prompts usados con el agente de código
 
-Transcripciones de los mensajes visibles en la conversación de trabajo del 8 de diciembre. Los textos marcados «extracto» reproducen literalmente solo el fragmento indicado.
+Registro de los mensajes visibles en mi conversación de trabajo del 8 de diciembre. Los textos marcados «extracto» reproducen literalmente solo el fragmento indicado.
 
 1. (extracto) «arreglalo solucionaldo y luego dime si solo hago f5 o vuelvo a poner shema y seed o nose, pero arrgela lo q dice»
 2. (extracto) «Construye el servidor MCP de solo lectura en mcp/ (solo servidor.py y README.md; no agregues otros archivos dentro de mcp/).»
@@ -49,7 +49,7 @@ Transcripciones de los mensajes visibles en la conversación de trabajo del 8 de
 
 ## E. Contingencias
 
-No se usó otro modelo de Gemini ni otro proveedor como Groq. En las capturas compartidas se reportaron respuestas HTTP 503 y 429 de Gemini; las extracciones completadas en MySQL registran `gemini-3.6-flash`.
+Configuré `GEMINI_MODEL=gemini-3.6-flash` en `.env`; confirmé ese mismo modelo en los registros de extracción de MySQL. Durante las pruebas, corregí el formulario y el registro en base de datos para conservar el `tipo_fuente` elegido aunque `es_simulada = 1`. Al preparar el usuario MCP, reparé las tablas internas de permisos de MariaDB con `REPAIR TABLE mysql.db` antes de crear `preverix_mcp`. No cambié a otro modelo ni a otro proveedor; también recibí errores HTTP 503 y 429 de Gemini durante las pruebas.
 
 ## F. Crítica del prompt del extractor por otra IA
 

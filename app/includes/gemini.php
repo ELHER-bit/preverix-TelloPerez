@@ -210,7 +210,29 @@ function gemini_http_request(
             ],
             'generationConfig' => [
                 'responseMimeType' => 'application/json',
-                'responseJsonSchema' => $schema,
+                'responseSchema' => $schema,
+            ],
+            'safetySettings' => [
+                [
+                    'category' => 'HARM_CATEGORY_HARASSMENT',
+                    'threshold' => 'BLOCK_NONE',
+                ],
+                [
+                    'category' => 'HARM_CATEGORY_HATE_SPEECH',
+                    'threshold' => 'BLOCK_NONE',
+                ],
+                [
+                    'category' => 'HARM_CATEGORY_SEXUALLY_EXPLICIT',
+                    'threshold' => 'BLOCK_NONE',
+                ],
+                [
+                    'category' => 'HARM_CATEGORY_DANGEROUS_CONTENT',
+                    'threshold' => 'BLOCK_NONE',
+                ],
+                [
+                    'category' => 'HARM_CATEGORY_CIVIC_INTEGRITY',
+                    'threshold' => 'BLOCK_NONE',
+                ],
             ],
         ];
     }
@@ -360,7 +382,7 @@ function gemini_extract(string $sourceText): array
 
     $prompt = gemini_read_extractor_prompt($environment);
     $schema = gemini_output_schema();
-    $variant = 'interactions';
+    $variant = 'generate_content';
     $systemPrompt = $prompt['text'];
 
     $response = gemini_http_request($apiKey, $model, $systemPrompt, $sourceText, $schema, $variant);
@@ -368,7 +390,7 @@ function gemini_extract(string $sourceText): array
         if (!gemini_is_format_error($response) && $response['http_status'] < 500) {
             throw new RuntimeException(gemini_api_error_message($response));
         }
-        $variant = 'generate_content';
+        $variant = 'interactions';
         $response = gemini_http_request($apiKey, $model, $systemPrompt, $sourceText, $schema, $variant);
     }
     if ($response['http_status'] < 200 || $response['http_status'] >= 300) {
@@ -386,7 +408,7 @@ function gemini_extract(string $sourceText): array
         'prompt_file' => $prompt['file'],
         'prompt_version' => $prompt['version'],
         'format_used' => $variant === 'interactions'
-            ? 'Interactions REST: response_format con JSON Schema'
-            : 'generateContent REST: responseJsonSchema (alternativa documentada)',
+            ? 'Interactions REST: response_format con JSON Schema (alternativa)'
+            : 'generateContent REST: responseSchema con JSON Schema',
     ];
 }
