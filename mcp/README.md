@@ -1,6 +1,6 @@
 # Servidor MCP de PREVERIX
 
-Este servidor expone consultas de solo lectura a la base MySQL `preverix`. No usa Gemini ni acepta SQL del chat: sus dos herramientas ejecutan consultas `SELECT` parametrizadas.
+Este servidor expone cuatro herramientas de consulta de solo lectura a la base MySQL `preverix`. No usa Gemini ni acepta SQL del chat: todas sus herramientas ejecutan consultas `SELECT` parametrizadas mediante `MCP_DB_USER` (nunca `root`).
 
 ## 1. Requisitos e instalación
 
@@ -54,18 +54,22 @@ Desde la raíz del repositorio ejecuta:
 python mcp\servidor.py --probar
 ```
 
-El modo de prueba llama a `buscar_cargos` para `Contratos` / `Jefatura/Superintendencia` sin titular y a `ver_afirmaciones` con `DEMO-CARGO-10`. Imprime el resultado JSON en la terminal. Necesita que el usuario MySQL esté creado y que las variables del `.env` estén configuradas.
+El modo de prueba ejecuta las cuatro herramientas (`buscar_cargos`, `ver_afirmaciones` para cargo y organización, `ver_vacios` y `ver_expediente`), imprime el resultado JSON en la terminal y muestra al final el resumen en una línea de cada una de las 9 celdas de `ver_vacios` para compararlo directamente con `app/auditoria.php`. Necesita que el usuario MySQL esté creado, el esquema del Día 5 aplicado y las variables del `.env` configuradas.
 
 ## 4. Activar en el chat de Visual Studio Code
 
 El archivo `.vscode/mcp.json` registra el servidor `preverix` por `stdio`, ejecutando `mcp/servidor.py` con `python`. Abre la carpeta raíz del repositorio en VS Code y, en el chat, abre la lista de herramientas MCP. Inicia el servidor `preverix` si VS Code lo solicita y habilita sus herramientas.
 
-Comprueba que aparecen:
+Comprueba que aparecen exactamente estas cuatro herramientas:
 
-- `buscar_cargos`
-- `ver_afirmaciones`
+- `buscar_cargos`: busca cargos por `familia`, `nivel` y `solo_sin_titular`, incluyendo sus afirmaciones vigentes con `codigo_afirmacion` (`AF-NNNN`).
+- `ver_afirmaciones`: consulta todas las versiones (vigentes e históricas) con `codigo_afirmacion` (`AF-NNNN`) aceptando código de cargo (`DEMO-CARGO-10`, `CARGO:<id>`), `persona.identificador`, `AF-NNNN` o la organización (`ORG:<id>`, `organizacion`, razón social, nombre comercial o dominio oficial).
+- `ver_vacios`: devuelve el resultado del auditor determinista sobre las 9 celdas (`familia × nivel`), vacíos, tareas correctivas (con consultas bilingües D0 en las tres celdas críticas), conflictos, `cargos_sin_clasificar`, `umbral_r01` y, si `total_vacios == 0`, la frase de cierre no exhaustiva.
+- `ver_expediente`: devuelve la ficha del expediente unida a `organizacion`, sus `sede`, todas las filas de `accion` (base y de plan aceptado con `plan_id`) y el resumen del último `plan_r01` aceptado si existe.
 
-Las descripciones de las herramientas indican en español cuándo conviene usarlas. El servidor no escribe en `stdout` durante la sesión MCP; los mensajes de registro van a `stderr`.
+**Regla de sincronización:** la lógica de estados de celda (incluyendo vigencia pendiente y «Validado por el usuario» como «Evidencia parcial», más la exclusión de cargos sin clasificar hacia `cargos_sin_clasificar`) en `ver_vacios` debe mantenerse exactamente sincronizada con [app/auditor/auditor.php](../app/auditor/auditor.php).
+
+Las descripciones de las herramientas indican en español cuándo conviene usarlas. El servidor no escribe en `stdout` durante la sesión MCP; todos los mensajes de registro van a `stderr`.
 
 ## 5. Prueba E5: verificar la búsqueda y el permiso de solo lectura
 

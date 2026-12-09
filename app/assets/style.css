@@ -23,7 +23,7 @@ a {
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    padding: 1rem max(1rem, calc((100% - 1080px) / 2));
+    padding: 1rem max(1rem, calc((100% - 1220px) / 2));
     color: #fff;
     background: #123849;
 }
@@ -55,7 +55,7 @@ a {
 }
 
 .container {
-    width: min(100% - 2rem, 960px);
+    width: min(100% - 2rem, 1220px);
     margin: 2rem auto;
 }
 
@@ -168,11 +168,12 @@ input[type="checkbox"] {
 .extraction-table td,
 .verification-table th,
 .verification-table td {
-    padding: 0.6rem;
+    padding: 0.6rem 0.75rem;
     border: 1px solid #d6e0e5;
     text-align: left;
     vertical-align: top;
-    overflow-wrap: anywhere;
+    word-break: normal;
+    overflow-wrap: break-word;
 }
 
 .extraction-table th,
@@ -477,4 +478,194 @@ button:hover,
 
 .assertion-form .field-error {
     margin-top: 0.15rem;
+}
+
+.audit-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.audit-header .actions {
+    margin-top: 0;
+}
+
+.button-secondary {
+    background: #43545e;
+}
+
+.button-secondary:hover {
+    background: #2c3941;
+}
+
+.simulation-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+    margin-bottom: 1rem;
+    padding: 0.9rem 1rem;
+    border: 2px solid #8a6c1f;
+    border-radius: 0.4rem;
+    color: #523d07;
+    background: #fff6d8;
+}
+
+.state-badge {
+    display: inline-block;
+    padding: 0.25rem 0.65rem;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.state-confirmed {
+    border-color: #4ca368;
+    color: #14532d;
+    background: #d4f0dd;
+}
+
+.state-partial {
+    border-color: #d4a017;
+    color: #6b4c00;
+    background: #fdf0ba;
+}
+
+.state-suggested {
+    border-color: #e07a2f;
+    color: #7c3504;
+    background: #ffe4cc;
+}
+
+.state-empty {
+    border-color: #d9534f;
+    color: #7a1717;
+    background: #fad5d5;
+}
+
+.state-na {
+    border-color: #9aa8b2;
+    color: #3f4d57;
+    background: #e2e7eb;
+}
+
+.audit-table {
+    min-width: 1020px;
+}
+
+.audit-table th {
+    white-space: nowrap;
+}
+
+.audit-table td:nth-child(5),
+.audit-table td:nth-child(6),
+.audit-table td:nth-child(7) {
+    white-space: nowrap;
+}
+
+.audit-table td:nth-child(8),
+.audit-table td:nth-child(9) {
+    min-width: 220px;
+}
+
+.map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.25rem;
+    margin: 1rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.matrix-table {
+    width: 100%;
+    min-width: 820px;
+    border-collapse: separate;
+    border-spacing: 0.55rem;
+}
+
+.matrix-table th,
+.matrix-table td {
+    padding: 0.85rem;
+    border: 1px solid #d6e0e5;
+    border-radius: 0.45rem;
+    text-align: left;
+    vertical-align: top;
+    word-break: normal;
+    overflow-wrap: break-word;
+}
+
+.matrix-table th {
+    background: #edf3f6;
+}
+
+.matrix-table td.matrix-cell {
+    width: 28%;
+    border-width: 2px;
+}
+
+.matrix-table td.matrix-cell.state-confirmed {
+    border-color: #4ca368;
+    background: #edf9f1;
+}
+
+.matrix-table td.matrix-cell.state-partial {
+    border-color: #d4a017;
+    background: #fffbe6;
+}
+
+.matrix-table td.matrix-cell.state-suggested {
+    border-color: #e07a2f;
+    background: #fff3e6;
+}
+
+.matrix-table td.matrix-cell.state-empty {
+    border-color: #d9534f;
+    background: #fdecec;
+}
+
+.matrix-table td.matrix-cell.state-na {
+    border-color: #9aa8b2;
+    background: #f1f4f6;
+}
+
+.matrix-cell-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+}
+
+.matrix-counts {
+    margin: 0.5rem 0;
+    font-size: 0.92rem;
+}
+
+.matrix-details summary {
+    cursor: pointer;
+    font-weight: 700;
+    color: #145b77;
+}
+
+.matrix-cargo-list {
+    margin: 0.65rem 0 0;
+    padding-left: 1.1rem;
+}
+
+.matrix-cargo-list li + li {
+    margin-top: 0.65rem;
+}
+
+.matrix-cargo-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    font-weight: 700;
 }

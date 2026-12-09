@@ -33,5 +33,13 @@ require __DIR__ . '/includes/header.php';
         <strong>Extraer afirmaciones</strong>
         <span>Proponer afirmaciones desde una fuente sin guardarlas.</span>
     </a>
+    <a class="screen-link" href="mapa.php">
+        <strong>Mapa</strong>
+        <span>Matriz familia × nivel con cargos, evidencias y estado.</span>
+    </a>
+    <a class="screen-link" href="auditoria.php">
+        <strong>Auditoría</strong>
+        <span>Revisar vacíos, conflictos, cargos sin clasificar y umbral R01.</span>
+    </a>
 </section>
 <?php require __DIR__ . '/includes/footer.php'; ?>
