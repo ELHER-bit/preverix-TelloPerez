@@ -459,7 +459,7 @@ function verificador_insertar_afirmacion(
     array $subject,
     array $states,
     int $extractionId
-): void {
+): int {
     $subjectColumns = [
         'organizacion' => ['sujeto_organizacion_id', 'sujeto_cargo_id', 'sujeto_persona_id'],
         'cargo' => ['sujeto_cargo_id', 'sujeto_organizacion_id', 'sujeto_persona_id'],
@@ -506,6 +506,8 @@ function verificador_insertar_afirmacion(
         'estado_evidencia' => $states['estado_evidencia'],
         'estado_vigencia' => $states['estado_vigencia'],
     ]);
+
+    return (int) $pdo->lastInsertId();
 }
 
 function verificador_procesar_extraccion(
@@ -596,7 +598,7 @@ function verificador_procesar_extraccion(
                 );
             }
 
-            verificador_insertar_afirmacion(
+            $assertionId = verificador_insertar_afirmacion(
                 $pdo,
                 $assertion,
                 $source,
@@ -624,6 +626,8 @@ function verificador_procesar_extraccion(
             $existingAssertions[] = $newExisting;
 
             $accepted[] = [
+                'afirmacion_id' => $assertionId,
+                'codigo_afirmacion' => sprintf('AF-%04d', $assertionId),
                 'sujeto_tipo' => $subject['tipo'],
                 'sujeto' => $subject['etiqueta'],
                 'sujeto_id' => (int) $subject['id'],

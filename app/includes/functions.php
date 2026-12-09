@@ -53,3 +53,8 @@ function text_length(string $value): int
 {
     return mb_strlen($value, 'UTF-8');
 }
+
+function format_assertion_code(int $assertionId): string
+{
+    return sprintf('AF-%04d', $assertionId);
+}

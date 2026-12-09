@@ -384,6 +384,7 @@ try {
                             'estado_vigencia' => $formValues['estado_vigencia'],
                             'version' => (int) $lockedAssertion['version'] + 1,
                         ]);
+                        $newAssertionId = (int) $pdo->lastInsertId();
                     } else {
                         $organizationId = $target['tipo'] === 'persona'
                             ? (int) $selectedOrganizationId
@@ -424,14 +425,16 @@ try {
                             'estado_vigencia' => $formValues['estado_vigencia'],
                             'es_historico' => $formValues['estado_vigencia'] === 'histórico' ? 1 : 0,
                         ]);
+                        $newAssertionId = (int) $pdo->lastInsertId();
                     }
 
                     $pdo->commit();
+                    $newCode = format_assertion_code($newAssertionId);
                     set_flash(
                         'success',
                         $isCorrection
-                            ? 'La corrección se guardó como una nueva versión.'
-                            : 'La afirmación se registró correctamente.'
+                            ? 'La corrección se guardó como una nueva versión (' . $newCode . ').'
+                            : 'La afirmación se registró correctamente (' . $newCode . ').'
                     );
                     header('Location: detalle.php?' . http_build_query([
                         'tipo' => $target['tipo'],
@@ -481,6 +484,7 @@ require __DIR__ . '/includes/header.php';
         <?php if ($isCorrection): ?>
             <section class="notice">
                 <p>La corrección conservará sujeto y atributo. La versión anterior se marcará como histórica y se insertará una nueva versión.</p>
+                <p><strong>Afirmación a corregir:</strong> <span class="record-code"><?= h(format_assertion_code((int) $currentAssertion['afirmacion_id'])) ?></span> (versión <?= h($currentAssertion['version']) ?>)</p>
                 <p><strong>Sujeto:</strong> <?= h($target['etiqueta']) ?></p>
                 <p><strong>Atributo:</strong> <?= h($formValues['atributo']) ?></p>
                 <p><strong>Organización del registro:</strong>

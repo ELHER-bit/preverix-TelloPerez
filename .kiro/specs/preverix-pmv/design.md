@@ -45,20 +45,20 @@ flowchart TB
     web -->|"Envía texto"| ia
     ia -->|"HTTPS JSON"| gemini
     ia -->|"Guarda JSON"| db
-    n8n -->|"Consulta matriz"| db
-    n8n -->|"Entrega vacíos"| web
-    web -->|"Consulta agente"| mcp
+    n8n -->|"GET auditoria.php"| web
+    n8n -->|"POST informe.php"| web
+    user -->|"Chat VS Code (Ruta B)"| mcp
     mcp -->|"SELECT"| db
-    mcp -->|"Da contexto"| ia
+    user -->|"Importa plan JSON"| web
 ```
 
 | Contenedor | Responsabilidad completa |
 |---|---|
-| App PHP | Presenta expediente, directorio y reportes en PHP/XAMPP con HTML, CSS y JavaScript. |
-| MySQL | Almacena entidades, fuentes, versiones y auditoría. |
+| App PHP | Presenta expediente, directorio, mapa, auditoría, validación de plan R01, reportes e informes en PHP/XAMPP con HTML, CSS y JavaScript. |
+| MySQL | Almacena entidades, fuentes, versiones, auditoría, planes R01 e informes n8n. |
 | Servicio IA | Extrae afirmaciones y produce JSON mediante Gemini. |
-| MCP | Expone consultas de solo lectura a Python. |
-| n8n | Coordina auditoría y reintentos. |
+| MCP | Expone consultas de solo lectura en Python para el Agente estratega (Ruta B). |
+| n8n | Orquesta auditoría periódica vía API y entrega informes resumidos. |
 
 ### Flujo principal
 
@@ -81,25 +81,27 @@ sequenceDiagram
     else Rechazo o timeout
         Extractor->>BD: Guarda rechazo o resultado parcial
     end
-    Usuario->>Auditor: Solicita revisión
-    Auditor->>BD: Compara 9 celdas y afirmaciones
-    Auditor->>Web: Devuelve vacíos y conflictos
-    Estratega->>MCP: Consulta expediente y directorio
+    Usuario->>Auditor: Solicita revisión (sin IA)
+    Auditor->>BD: Evalúa 9 celdas, cargos y afirmaciones
+    Auditor-->>Web: Devuelve vacíos, conflictos y umbral R00→R01
+    Estratega->>MCP: Consulta expediente, vacíos y afirmaciones (Ruta B)
     MCP->>BD: Ejecuta únicamente consultas SELECT
-    BD-->>MCP: Evidencia y relaciones vigentes
+    BD-->>MCP: Evidencia, códigos AF-NNNN y relaciones vigentes
     MCP-->>Estratega: Contexto de solo lectura
-    Estratega-->>Usuario: Plan R01 o resultado parcial
+    Estratega-->>Usuario: JSON del plan R01 con citas AF-NNNN
+    Usuario->>Web: Pega JSON en Importar plan
+    Web->>BD: Valida en código y guarda plan_r01 + acciones pendientes
 ```
 
 ### Tabla de contenedores
 
 | Nombre | Tecnología | Responsabilidad | Quién lo llama |
 |---|---|---|---|
-| Aplicación web PHP | PHP, HTML, CSS, JavaScript, XAMPP | Ficha, directorio, validación, reportes y guardado de datos. | Responsable comercial B2B |
-| Base de datos MySQL | MySQL | Entidades, fuentes, afirmaciones, versiones, matriz y auditoría. | PHP, n8n y MCP |
-| Servicio de IA | Gemini API con JSON estructurado | Extraer afirmaciones y apoyar el plan R01. | Aplicación PHP y servidor MCP |
-| Servidor MCP | Python, operaciones SELECT | Consultar datos al Agente estratega sin permitir escritura. | Agente estratega |
-| Orquestador n8n | n8n | Ejecutar revisión de matriz, reintentos y publicación parcial. | Aplicación PHP |
+| Aplicación web PHP | PHP, HTML, CSS, JavaScript, XAMPP | Ficha, directorio, mapa, auditoría sin IA, validación de plan R01, reportes, informes y API JSON. | Responsable comercial B2B y n8n |
+| Base de datos MySQL | MySQL | Entidades, fuentes, afirmaciones, versiones, matriz, planes R01 e informes n8n. | PHP y MCP (solo lectura) |
+| Servicio de IA | Gemini API con JSON estructurado | Extraer afirmaciones desde texto pegado. | Aplicación PHP |
+| Servidor MCP | Python, operaciones SELECT | Consultar datos al Agente estratega (Ruta B) sin permitir escritura. | Agente estratega (chat VS Code) |
+| Orquestador n8n | n8n | Consultar `app/api/auditoria.php` (`GET`) y enviar resumen a `app/api/informe.php` (`POST`). | Programación / flujo n8n |
 
 ## 5.2 Modelo de datos
 
@@ -127,6 +129,9 @@ erDiagram
     AFIRMACION ||--o{ AFIRMACION : version
     EXPEDIENTE ||--o{ CELDA_MATRIZ : contiene
     EXPEDIENTE ||--o{ ACCION : genera
+    EXPEDIENTE ||--o{ PLAN_R01 : genera
+    PLAN_R01 ||--o{ ACCION : agrupa
+    EXPEDIENTE ||--o{ INFORME_N8N : registra
 
     ORGANIZACION {
         int organizacion_id PK
@@ -257,11 +262,25 @@ erDiagram
     ACCION {
         int accion_id PK
         int expediente_id FK
+        int plan_id FK "nullable"
         varchar paso
         varchar responsable
         date fecha
         varchar canal
         varchar estado
+    }
+    PLAN_R01 {
+        int plan_id PK
+        int expediente_id FK
+        longtext plan_json
+        varchar resultado
+        timestamp creado_en
+    }
+    INFORME_N8N {
+        int informe_id PK
+        int expediente_id FK "nullable"
+        datetime fecha
+        varchar resumen
     }
 ```
 
@@ -289,6 +308,20 @@ Se añaden `pais` y `sector` a `EXPEDIENTE` para guardar esos datos sin mezclarl
 8. **Pantallas:** antes P2 solo mostraba cargos y personas, P3 no mostraba idioma/traducción por afirmación y P4 corregía por sujeto+atributo. Ahora P2 incluye Organización, P3 muestra esos campos cuando existen y P4 conserva `clave_logica` en cada corrección.
 9. **Afirmaciones de organización desde fuente simulada:** antes el trigger rechazaba una afirmación de una fuente simulada sobre la organización real del expediente. Ahora permite esa referencia a la organización única, sin convertirla en simulada ni añadirle código; la afirmación conserva su fuente simulada, que se muestra como «Simulado». La excepción es necesaria porque la organización del expediente no tiene campos DEMO y no debe duplicarse.
 10. **Categoría y simulación de fuente:** antes marcar una fuente como simulada sobrescribía su categoría y VR-4 no podía distinguir entre fuente oficial, declaración profesional y tercero. Ahora `es_simulada` y `tipo_fuente` son independientes; las fuentes de prueba conservan su categoría para asignar el estado de evidencia, sin perder el indicador ni el código DEMO-.
+
+### Enmiendas del Día 5
+
+1. **Auditor determinista sin IA:** *Qué decía:* la sección 5.3 ubicaba al Auditor dentro de los tres componentes de IA. *Qué dice ahora:* el Auditor se implementa en código determinista (PHP para la aplicación y `app/api/auditoria.php`, y Python `SELECT` para `ver_vacios` en MCP) sin llamadas a Gemini. *Por qué:* garantizar reglas reproducibles, auditables y consistentes para vacíos, conflictos y umbral `R00 → R01`.
+2. **Estados de celda del Auditor, nivel estándar y casos de borde:** *Qué decía:* el ejemplo del Auditor usaba `"Jefatura o superintendencia"` y solo mostraba `estado_investigacion`. *Qué dice ahora:* usa `'Jefatura/Superintendencia'` (alineado con la semilla y el directorio) y calcula dinámicamente cinco estados por celda (`No aplica`, `Sin evidencia`, `Solo sugerida`, `Evidencia parcial`, `Con evidencia del cliente`) sobre afirmaciones vigentes de cargos de esa `(familia, nivel)`, bajo estas decisiones confirmadas:
+   - *Decisión A:* una afirmación «Confirmado por el cliente» o «Corroborado por fuentes independientes» con `vigencia pendiente` clasifica la celda como «Evidencia parcial» (nunca «Con evidencia del cliente») y genera vacío con tarea de actualizar fecha.
+   - *Decisión B:* «Validado por el usuario» se clasifica como «Evidencia parcial» y genera conflicto en `conflictos` si contradice una afirmación «Confirmado por el cliente» o «Corroborado por fuentes independientes» (`R-19`).
+   - *Decisión C:* los cargos con `familia_funcional` o `nivel` nulos no se infieren ni asignan a las 9 celdas; se reportan únicamente en el bloque `cargos_sin_clasificar` con tarea correctiva (sin agregar formularios extra de edición).
+   *Por qué:* eliminar desajustes de texto en los cruces y cubrir de forma trazable los casos reales de la semilla y extracciones nuevas.
+3. **Agente estratega en Ruta B:** *Qué decía:* el flujo principal y la sección 5.3 describían al Agente estratega conectado directamente desde la aplicación con Gemini y MCP. *Qué dice ahora:* el Agente estratega opera en **Ruta B** desde el chat de Visual Studio Code usando el servidor MCP de solo lectura, y el usuario pega el JSON resultante en `app/plan.php` («Importar plan») para validarlo en código antes de guardarlo. *Por qué:* separar la generación en IDE de la validación estricta e invariantes en el servidor PHP.
+4. **Código citable `AF-NNNN` y contrato del plan R01:** *Qué decía:* el ejemplo de salida del Agente estratega incluía `fuente_id` sin identificador citable de afirmación. *Qué dice ahora:* cada afirmación expone el código citable `AF-NNNN` (calculado desde `afirmacion_id` sin agregar columna a `afirmacion`, Decisión D) en MCP y en las pantallas de la aplicación, y cada paso del plan R01 incluye `afirmaciones` con los códigos `AF-NNNN` que lo respaldan. *Por qué:* permitir trazabilidad directa y validar en código que no se citen afirmaciones inexistentes.
+5. **Herramientas MCP de solo lectura:** *Qué decía:* la tabla de herramientas MCP listaba siete nombres en inglés o mixtos (`get_expediente`, `list_afirmaciones`, `list_cargos`, `list_fuentes`, `list_celdas_matriz`, `get_canal_proveedores`, `get_historial_vinculo`). *Qué dice ahora:* documenta las herramientas reales de `mcp/servidor.py` con el mismo usuario MySQL de solo lectura: `buscar_cargos`, `ver_afirmaciones` (ampliada para aceptar organización además de cargo y persona), `ver_vacios` (mismo resultado del Auditor) y `ver_expediente` (ficha con sus acciones). *Por qué:* mantener el diseño sincronizado con el servidor MCP operativo.
+6. **Nuevas tablas y columna (`plan_r01`, `accion.plan_id`, `informe_n8n`):** *Qué decía:* no existían estructuras para persistir planes R01 aceptados, vincular acciones generadas por un plan ni almacenar informes de n8n. *Qué dice ahora:* se añaden la tabla `plan_r01` (`plan_id`, `expediente_id`, `plan_json`, `resultado`, `creado_en`), la columna nullable `accion.plan_id INT NULL DEFAULT NULL` con clave foránea a `plan_r01` (dejando intactas las acciones previas con `plan_id = NULL`) y la tabla `informe_n8n` (`informe_id`, `expediente_id` nullable, `fecha` con valor por defecto `CURRENT_TIMESTAMP`, `resumen VARCHAR(1000)`). *Por qué:* guardar planes R01 validados, sus acciones pendientes sin alterar las existentes y los informes resumidos de n8n, cumpliendo que toda columna nueva sea nulable o tenga valor por defecto.
+7. **Pantallas y endpoints nuevos:** *Qué decía:* la sección 5.4 contemplaba siete pantallas conceptuales sin endpoints JSON ni pantalla de informes n8n. *Qué dice ahora:* incorpora `app/auditoria.php` («Auditoría»), `app/mapa.php` («Mapa»), `app/plan.php` («Importar plan»), `app/reporte.php` («Reporte R01»), `app/informes.php` («Informes»), `app/api/auditoria.php` (`GET`) y `app/api/informe.php` (`POST`, protegido opcionalmente con `INFORME_TOKEN=` en `.env` y cabecera `X-PREVERIX-TOKEN` cuando no esté vacía, Decisión E). *Por qué:* completar el flujo Auditor → Mapa → Ruta B → Reporte R01 y la integración bidireccional con n8n.
 
 ### Diccionario de datos
 
@@ -390,11 +423,21 @@ Se añaden `pais` y `sector` a `EXPEDIENTE` para guardar esos datos sin mezclarl
 | Celda matriz | estado_investigacion | VARCHAR(30) | No | Pendiente, Cubierta o En conflicto | — |
 | Acción | accion_id | INT | No | PK, AUTO_INCREMENT | — |
 | Acción | expediente_id | INT | No | FK expediente | — |
+| Acción | plan_id | INT | Sí | FK plan_r01; NULL por defecto para acciones previas o manuales | — |
 | Acción | paso | VARCHAR(255) | No | Paso del plan R01 | — |
 | Acción | responsable | VARCHAR(255) | Sí | Responsable interno o rol | INV-8 |
 | Acción | fecha | DATE | Sí | Fecha objetivo | — |
 | Acción | canal | VARCHAR(255) | Sí | Canal oficial documentado | — |
 | Acción | estado | VARCHAR(30) | No | CHECK pendiente, en gestión, completado, bloqueado o no requerido | — |
+| Plan R01 | plan_id | INT | No | PK, AUTO_INCREMENT | — |
+| Plan R01 | expediente_id | INT | No | FK expediente | — |
+| Plan R01 | plan_json | LONGTEXT | No | CHECK JSON_VALID; plan R01 validado | INV-1, INV-5 |
+| Plan R01 | resultado | VARCHAR(30) | No | DEFAULT 'completo'; CHECK completo o parcial | R-20 |
+| Plan R01 | creado_en | TIMESTAMP | No | DEFAULT CURRENT_TIMESTAMP | INV-6 |
+| Informe n8n | informe_id | INT | No | PK, AUTO_INCREMENT | — |
+| Informe n8n | expediente_id | INT | Sí | FK expediente; NULL por defecto | — |
+| Informe n8n | fecha | DATETIME | No | DEFAULT CURRENT_TIMESTAMP | — |
+| Informe n8n | resumen | VARCHAR(1000) | No | DEFAULT ''; CHECK hasta 1000 caracteres | — |
 
 ### Estado de una Acción
 
@@ -430,7 +473,7 @@ stateDiagram-v2
 | Evidencia | Confirmado por el cliente; Declarado por el profesional; Corroborado por fuentes independientes; Reportado por tercero; Sugerido por PREVERIX; Pendiente o en conflicto; Validado por el usuario |
 | Vigencia | vigente con evidencia; vigencia pendiente; histórico |
 
-## 5.3 Contratos de los tres componentes de IA
+## 5.3 Contratos de los componentes de IA y código determinista
 
 ### Extractor
 
@@ -485,11 +528,11 @@ Cada objeto de `afirmaciones` contiene exactamente `sujeto_tipo` (`organizacion`
 - Un sujeto nuevo se crea solo tras superar la validación: persona/cargo/sede simulados reciben código DEMO-. Una fuente simulada no puede producir un hecho aceptado para la organización real.
 - Publica resultado parcial y registra la causa si ocurren timeout o tres reintentos fallidos.
 
-### Auditor
+### Auditor (en código, sin IA)
 
 | Entrada | Salida | Regla que debe cumplir |
 |---|---|---|
-| Celdas de la matriz y afirmaciones registradas | Lista de vacíos con celda, motivo y tarea correctiva propuesta | Cubre las 9 celdas, no declara cobertura total y no sustituye una fuente oficial por jerarquía. |
+| Celdas de la matriz, cargos y afirmaciones registradas | Estado de las 9 celdas (`No aplica`, `Sin evidencia`, `Solo sugerida`, `Evidencia parcial`, `Con evidencia del cliente`), `vacios`, `conflictos`, `cargos_sin_clasificar` y umbral `R00 → R01` | Cubre las 9 celdas en código determinista sin IA, no declara cobertura total y no sustituye una fuente oficial por jerarquía. |
 
 #### JSON de entrada — Auditor
 
@@ -499,23 +542,27 @@ Cada objeto de `afirmaciones` contiene exactamente `sujeto_tipo` (`organizacion`
   "celdas": [
     {
       "familia": "Compras de bienes",
-      "nivel": "Jefatura o superintendencia",
-      "estado_investigacion": "Cubierta"
+      "nivel": "Jefatura/Superintendencia",
+      "aplicabilidad": "Aplica",
+      "estado_investigacion": "Pendiente"
     },
     {
       "familia": "Compras de bienes",
       "nivel": "Profesional",
+      "aplicabilidad": "Aplica",
       "estado_investigacion": "Pendiente"
     },
     {
-      "familia": "Contratos",
-      "nivel": "Jefatura o superintendencia",
-      "estado_investigacion": "Cubierta"
+      "familia": "Materiales y almacenes",
+      "nivel": "Gerencia",
+      "aplicabilidad": "No aplica",
+      "estado_investigacion": "Pendiente"
     }
   ],
   "afirmaciones": [
     {
       "afirmacion_id": 501,
+      "codigo": "AF-0501",
       "estado_evidencia": "Confirmado por el cliente",
       "estado_vigencia": "vigente con evidencia"
     }
@@ -527,15 +574,30 @@ Cada objeto de `afirmaciones` contiene exactamente `sujeto_tipo` (`organizacion`
 
 ```json
 {
+  "expediente_id": 1,
+  "celdas": [
+    {
+      "familia": "Compras de bienes",
+      "nivel": "Profesional",
+      "aplicabilidad": "Aplica",
+      "estado": "Sin evidencia"
+    }
+  ],
   "vacios": [
     {
       "familia": "Compras de bienes",
       "nivel": "Profesional",
-      "motivo": "No existe afirmación confirmada o corroborada",
+      "estado": "Sin evidencia",
+      "motivo": "Ninguna afirmación vigente apunta a un cargo de esa familia y nivel",
       "tarea_correctiva": "Agregar una fuente oficial con fecha de consulta"
     }
   ],
   "conflictos": [],
+  "cargos_sin_clasificar": [],
+  "umbral_r01": {
+    "habilitado": false,
+    "motivo": "Falta canal oficial vigente o cargo de prioridad Alta confirmado/corroborado con vigencia activa"
+  },
   "cobertura": "no exhaustiva",
   "aviso": "resultado no exhaustivo"
 }
@@ -549,11 +611,11 @@ Cada objeto de `afirmaciones` contiene exactamente `sujeto_tipo` (`organizacion`
 - Rechaza marcar «Corroborado por fuentes independientes» ante dominios iguales o republicaciones.
 - Conserva vacíos y conflictos y los entrega con tareas correctivas.
 
-### Agente estratega
+### Agente estratega (Ruta B: chat de VS Code + MCP + validación en código)
 
 | Entrada | Salida | Regla que debe cumplir |
 |---|---|---|
-| Expediente y directorio consultados por el servidor MCP | Plan R01 con paso, cargo al que acudir, canal, pertinencia, confianza y fuente | Separa pertinencia de confianza, no infiere autoridad por jerarquía y no inventa solicitudes. |
+| Expediente, vacíos y directorio consultados por el servidor MCP | Plan R01 JSON con paso, cargo al que acudir, canal, pertinencia, confianza, fuente y códigos `AF-NNNN` | Separa pertinencia de confianza, no infiere autoridad por jerarquía, no inventa solicitudes y se valida en código en `app/plan.php` antes de guardar. |
 
 #### JSON de entrada — Agente estratega
 
@@ -595,6 +657,7 @@ Cada objeto de `afirmaciones` contiene exactamente `sujeto_tipo` (`organizacion`
       "pertinencia": "Alta",
       "confianza": "Alta",
       "fuente_id": 101,
+      "afirmaciones": ["AF-0002", "AF-0005"],
       "rfq_inventada": false
     }
   ],
@@ -619,59 +682,64 @@ Cada objeto de `afirmaciones` contiene exactamente `sujeto_tipo` (`organizacion`
 
 | Nombre | Parámetros | Qué devuelve |
 |---|---|---|
-| `get_expediente` | `expediente_id` | Ficha vigente, cliente, oferta, ruta R00/R01 y decisiones de ejecución. |
-| `list_afirmaciones` | `expediente_id`, `estado_evidencia` opcional, `estado_vigencia` opcional | Afirmaciones vigentes o solicitadas con fuente y versión. |
-| `list_cargos` | `organizacion_id`, `familia` opcional, `nivel` opcional | Cargos separados de persona, con título original e idioma. |
-| `list_fuentes` | `organizacion_id`, `fecha_consulta_desde` opcional | Fuentes oficiales con enlace, autor, fechas y sección. |
-| `list_celdas_matriz` | `expediente_id` | Las 9 celdas con aplicabilidad, prioridad y estado de investigación. |
-| `get_canal_proveedores` | `organizacion_id` | Canal oficial publicado por el cliente, sin datos personales. |
-| `get_historial_vinculo` | `persona_id` opcional, `cargo_id` opcional | Filas históricas y vigentes sin permitir edición. |
+| `buscar_cargos` | `familia` opcional, `nivel` opcional, `solo_sin_titular` opcional | Cargos separados de persona, con código, título original, idioma, traducción, titular vigente y estado de afirmación de título. |
+| `ver_afirmaciones` | `codigo` (código DEMO de cargo/persona, `CARGO:<id>` o identificador/nombre de organización) | Todas las afirmaciones (vigentes e históricas) con código citable `AF-NNNN`, fuente y fechas. |
+| `ver_vacios` | `expediente_id` opcional | Mismo resultado del Auditor en código: estado de las 9 celdas, `vacios`, `conflictos`, `cargos_sin_clasificar`, umbral `R00 → R01` y aviso no exhaustivo. |
+| `ver_expediente` | `expediente_id` opcional | Ficha vigente del caso con organización, sedes, resumen de último plan R01 y lista de acciones (`accion`). |
 
 Todas las herramientas ejecutan únicamente consultas `SELECT` y nunca exponen columnas de correo o teléfono personal.
 
 ## 5.4 Pantallas
 
-| Pantalla | Propósito | Componente | Requisitos | Datos que muestra |
-|---|---|---|---|---|
-| Inicio y expediente | Crear o consultar la ficha del objetivo | Ficha de expediente | R-09, R-10 | Cliente, sector, oferta FRP/PRFV, ruta R00/R01, hito, profundidad, modo y formato. |
-| Registro de fuente y extracción | Pegar texto oficial e iniciar el Extractor | Extractor con IA | R-01, R-03, R-15, R-16 | Fuente, enlace, fechas, texto, JSON, rechazos y anomalías. |
-| Directorio y mapa | Consultar cargos, canales y vínculos | Directorio y mapa | R-13, R-14 | Cargo literal, sede, canal oficial, estados, fechas y fuente. |
-| Evidencias y verificaciones | Gestionar afirmaciones y conflictos sin sobrescribir | Base de evidencias | R-04, R-05, R-06, R-07, R-11, R-12 | Sujetos, atributos, valores, evidencia, vigencia, versiones e historial. |
-| Auditor de matriz | Revisar las 9 celdas y sus vacíos | Auditor | R-08, R-17 | Familia, nivel, prioridad, cobertura, vacíos, conflictos y aviso no exhaustivo. |
-| Plan R01 | Consultar recomendaciones y exportar reporte | Agente estratega | R-18, R-19, R-20 | Pasos, cargo/canal, pertinencia, confianza, fuente y advertencias. |
-| Exportación de reporte | Descargar reporte trazable | Agente estratega | R-20 | Contenido R01, decisiones de ficha, fuentes, fechas y estados. |
+| Pantalla / Endpoint | Archivo | Propósito | Componente | Requisitos | Datos que muestra / devuelve |
+|---|---|---|---|---|---|
+| Inicio y expediente | `app/expediente.php` | Crear o consultar la ficha del objetivo | Ficha de expediente | R-09, R-10 | Cliente, sector, oferta FRP/PRFV, ruta R00/R01, hito, profundidad, modo y formato. |
+| Registro de fuente y extracción | `app/extraer.php` | Pegar texto oficial e iniciar el Extractor | Extractor con IA | R-01, R-03, R-15, R-16 | Fuente, enlace, fechas, texto, JSON, códigos `AF-NNNN`, rechazos y anomalías. |
+| Directorio | `app/directorio.php` | Consultar organización, cargos, personas y afirmaciones vigentes | Directorio | R-13, R-14 | Cargo literal, código `AF-NNNN`, canal oficial, estados, fechas y fuente. |
+| Evidencias y verificaciones | `app/detalle.php` / `app/afirmacion.php` | Gestionar afirmaciones y conflictos sin sobrescribir | Base de evidencias | R-04, R-05, R-06, R-07, R-11, R-12 | Sujetos, código `AF-NNNN`, atributos, valores, evidencia, vigencia, versiones e historial. |
+| Auditoría | `app/auditoria.php` | Revisar las 9 celdas, vacíos, conflictos, cargos sin clasificar y umbral R01 | Auditor (sin IA) | R-08, R-17 | Familia, nivel, 5 estados, vacíos, tareas correctivas, conflictos, `cargos_sin_clasificar` y aviso no exhaustivo. |
+| Mapa | `app/mapa.php` | Visualizar la matriz 3 × 3 familia × nivel con cargos y canales | Directorio y mapa | R-05, R-08, R-13, R-14 | Matriz 9 celdas, cargos por celda, badges `Simulado` y `Sugerido por PREVERIX`, canal oficial. |
+| Importar plan | `app/plan.php` | Pegar, validar en código y guardar plan R01 de Ruta B | Agente estratega | R-18, R-19, R-20 | JSON del plan, validación de `AF-NNNN`/fuentes, guardado en `plan_r01` y `accion` pendientes. |
+| Reporte R01 | `app/reporte.php` | Consultar y exportar reporte R01 trazable (HTML/impresión PDF/JSON) | Agente estratega | R-10, R-18, R-19, R-20 | Pasos, cargo/canal, pertinencia, confianza, `AF-NNNN`, fuente, advertencias, conflictos y decisiones. |
+| Informes | `app/informes.php` | Consultar informes recibidos desde n8n | Orquestador n8n | — | Fecha y resumen (hasta 1000 caracteres) por expediente. |
+| API Auditoría (GET) | `app/api/auditoria.php` | Entregar resultado JSON del Auditor a n8n | Auditor (sin IA) | R-08, R-17 | Misma salida estructurada que `app/auditoria.php` en JSON. |
+| API Informe (POST) | `app/api/informe.php` | Recibir y guardar informes del flujo n8n | Orquestador n8n | — | Valida `resumen` (<= 1000), `fecha` y token opcional `X-PREVERIX-TOKEN` (`INFORME_TOKEN`). |
 
 ### Navegación
 
 ```mermaid
 flowchart LR
     inicio["Expediente"]
-    fuente["Fuente y extracción"]
-    evidencias["Evidencias"]
+    fuente["Extraer"]
+    evidencias["Detalle y Afirmaciones"]
     directorio["Directorio"]
-    auditor["Auditor"]
-    plan["Plan R01"]
-    exportacion["Reporte"]
+    mapa["Mapa"]
+    auditor["Auditoría"]
+    plan["Importar plan"]
+    reporte["Reporte R01"]
+    informes["Informes"]
 
     inicio --> fuente
     inicio --> directorio
     fuente --> evidencias
     evidencias --> directorio
+    directorio --> mapa
     directorio --> auditor
-    evidencias --> auditor
+    mapa --> auditor
     auditor --> plan
-    directorio --> plan
-    plan --> exportacion
+    plan --> reporte
+    auditor --> informes
 ```
 
 | Nodo | Destino siguiente |
 |---|---|
-| Expediente | Fuente y extracción o Directorio. |
-| Fuente y extracción | Evidencias. |
-| Evidencias | Directorio o Auditor. |
-| Directorio | Auditor o Plan R01. |
-| Auditor | Plan R01. |
-| Plan R01 | Reporte descargable. |
+| Expediente | Extraer o Directorio. |
+| Extraer | Detalle y Afirmaciones. |
+| Detalle y Afirmaciones | Directorio, Mapa o Auditoría. |
+| Directorio | Mapa o Auditoría. |
+| Mapa | Auditoría o Importar plan. |
+| Auditoría | Importar plan o Informes. |
+| Importar plan | Reporte R01. |
 
 ### Esquema de la pantalla principal
 

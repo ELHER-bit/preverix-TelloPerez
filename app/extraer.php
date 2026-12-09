@@ -332,6 +332,7 @@ require __DIR__ . '/includes/header.php';
                 <table class="verification-table">
                     <thead>
                         <tr>
+                            <th scope="col">Código</th>
                             <th scope="col">Sujeto</th>
                             <th scope="col">Atributo</th>
                             <th scope="col">Valor</th>
@@ -344,6 +345,7 @@ require __DIR__ . '/includes/header.php';
                     <tbody>
                         <?php foreach ($extractionResult['aceptadas'] as $assertion): ?>
                             <tr>
+                                <td><span class="record-code"><?= h($assertion['codigo_afirmacion'] ?? format_assertion_code((int) ($assertion['afirmacion_id'] ?? 0))) ?></span></td>
                                 <td><?= h($assertion['sujeto']) ?></td>
                                 <td><?= h($assertion['atributo']) ?></td>
                                 <td><?= nl2br(h($assertion['valor'])) ?></td>

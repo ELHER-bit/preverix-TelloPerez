@@ -189,7 +189,7 @@ require __DIR__ . '/includes/header.php';
                             && in_array(strtolower($urlParts['scheme']), ['http', 'https'], true);
                         ?>
                         <section class="assertion-version">
-                            <h4>Versión <?= h($versionRow['version']) ?> · <?= (int) $versionRow['es_historico'] === 1 ? 'Histórica' : 'Vigente' ?></h4>
+                            <h4><span class="record-code"><?= h(format_assertion_code((int) $versionRow['afirmacion_id'])) ?></span> · Versión <?= h($versionRow['version']) ?> · <?= (int) $versionRow['es_historico'] === 1 ? 'Histórica' : 'Vigente' ?></h4>
                             <dl class="detail-fields">
                                 <dt>Atributo</dt>
                                 <dd><?= h($attribute) ?></dd>

@@ -50,7 +50,9 @@ function render_directory_assertions(array $assertions): void
     foreach ($assertions as $assertion) {
         $suggested = $assertion['estado_evidencia'] === 'Sugerido por PREVERIX';
         $class = $suggested ? 'claim-badge claim-suggested' : 'claim-badge';
+        $code = format_assertion_code((int) $assertion['afirmacion_id']);
         echo '<li class="' . h($class) . '">'
+            . '<span class="record-code">' . h($code) . '</span> · '
             . h($assertion['atributo']) . ': '
             . h($assertion['estado_evidencia']) . ' · '
             . h($assertion['estado_vigencia'])
@@ -80,7 +82,7 @@ try {
     $organizaciones = $organizationStatement->fetchAll();
 
     $organizationAssertionsStatement = $pdo->prepare(
-        'SELECT atributo, estado_evidencia, estado_vigencia
+        'SELECT afirmacion_id, atributo, estado_evidencia, estado_vigencia
          FROM afirmacion
          WHERE (
                 (sujeto_tipo = :organization_subject_type
@@ -258,7 +260,7 @@ try {
     }
 
     $assertionFilter = $pdo->prepare(
-        'SELECT atributo, estado_evidencia, estado_vigencia
+        'SELECT afirmacion_id, atributo, estado_evidencia, estado_vigencia
          FROM afirmacion
          WHERE (
                 (:filter_cargo = 1 AND sujeto_tipo = \'cargo\' AND sujeto_cargo_id = :cargo_id)
