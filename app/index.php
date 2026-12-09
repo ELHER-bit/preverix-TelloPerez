@@ -41,5 +41,17 @@ require __DIR__ . '/includes/header.php';
         <strong>Auditoría</strong>
         <span>Revisar vacíos, conflictos, cargos sin clasificar y umbral R01.</span>
     </a>
+    <a class="screen-link" href="plan.php">
+        <strong>Plan R01</strong>
+        <span>Pegar, validar y aceptar el plan del agente estratega (Ruta B).</span>
+    </a>
+    <a class="screen-link" href="reporte.php">
+        <strong>Reporte R01</strong>
+        <span>Informe ejecutivo completo listo para imprimir o guardar como PDF.</span>
+    </a>
+    <a class="screen-link" href="informes.php">
+        <strong>Informes n8n</strong>
+        <span>Resúmenes de auditoría enviados automáticamente por n8n.</span>
+    </a>
 </section>
 <?php require __DIR__ . '/includes/footer.php'; ?>

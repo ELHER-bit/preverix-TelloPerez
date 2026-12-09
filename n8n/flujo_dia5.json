@@ -1,0 +1,131 @@
+{
+  "name": "PREVERIX — Auditoría diaria y envío de informe",
+  "nodes": [
+    {
+      "id": "node-manual-trigger",
+      "name": "Inicio manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [200, 300],
+      "parameters": {}
+    },
+    {
+      "id": "node-get-auditoria",
+      "name": "GET Auditoría",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [420, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "http://localhost/preverix-TelloPerez/app/api/auditoria.php",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "expediente_id",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "node-code-resumen",
+      "name": "Preparar resumen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 300],
+      "parameters": {
+        "jsCode": "// Nodo: Preparar resumen\n// Recibe el JSON del auditor y arma el cuerpo para POST /api/informe.php\n\nconst auditoria = $input.first().json;\n\nconst expedienteId  = auditoria.expediente_id  ?? null;\nconst totalVacios   = auditoria.total_vacios   ?? 0;\nconst umbral        = auditoria.umbral_r01     ?? {};\nconst fraseCierre   = auditoria.frase_cierre   ?? null;\n\n// Celdas con estado crítico\nconst celdasCriticas = (auditoria.celdas ?? []).filter(\n  c => ['Sin evidencia', 'Solo sugerida', 'Evidencia parcial'].includes(c.estado)\n);\n\nconst partesCriticas = celdasCriticas.map(\n  c => `${c.familia} / ${c.nivel} → ${c.estado}`\n);\n\n// Construir resumen ejecutivo en español (máx. 1000 caracteres)\nlet resumen = `Auditoría automática. Vacíos: ${totalVacios}. ` +\n  `Umbral R01: ${umbral.habilitado ? 'habilitado' : 'pendiente'}. `;\n\nif (totalVacios === 0 && fraseCierre) {\n  resumen += fraseCierre + '. ';\n} else if (partesCriticas.length > 0) {\n  resumen += 'Celdas críticas: ' + partesCriticas.join('; ') + '. ';\n}\n\nresumen += umbral.motivo ?? '';\n\n// Truncar a 1000 caracteres si es necesario\nif (resumen.length > 1000) {\n  resumen = resumen.substring(0, 997) + '...';\n}\n\n// Payload completo para archivo histórico\nconst payload = {\n  celdas       : auditoria.celdas              ?? [],\n  vacios       : auditoria.vacios              ?? [],\n  conflictos   : auditoria.conflictos          ?? [],\n  umbral_r01   : auditoria.umbral_r01          ?? {},\n  cobertura    : auditoria.cobertura           ?? 'no exhaustiva',\n};\n\nreturn [\n  {\n    json: {\n      expediente_id : expedienteId,\n      total_vacios  : totalVacios,\n      resumen       : resumen,\n      payload       : payload\n    }\n  }\n];\n"
+      }
+    },
+    {
+      "id": "node-post-informe",
+      "name": "POST Informe",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [860, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost/preverix-TelloPerez/app/api/informe.php",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            },
+            {
+              "name": "X-PREVERIX-TOKEN",
+              "value": "={{ $vars.PREVERIX_TOKEN ?? '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Inicio manual": {
+      "main": [
+        [
+          {
+            "node": "GET Auditoría",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Auditoría": {
+      "main": [
+        [
+          {
+            "node": "Preparar resumen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar resumen": {
+      "main": [
+        [
+          {
+            "node": "POST Informe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "pinData": {},
+  "versionId": "preverix-dia5-v1",
+  "triggerCount": 0,
+  "tags": []
+}

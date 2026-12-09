@@ -1,11 +1,12 @@
 {
   "servers": {
-    "preverix": {
+    "preverix-mapa-cargos": {
       "type": "stdio",
       "command": "python",
       "args": [
-        "${workspaceFolder}\\mcp\\servidor.py"
-      ]
+        "mcp/servidor.py"
+      ],
+      "cwd": "${workspaceFolder}"
     }
   }
 }

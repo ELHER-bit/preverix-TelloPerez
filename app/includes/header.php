@@ -23,6 +23,9 @@ $activePage = isset($activePage) ? (string) $activePage : '';
         <a href="extraer.php"<?= $activePage === 'extraer' ? ' aria-current="page"' : '' ?>>Extraer</a>
         <a href="mapa.php"<?= $activePage === 'mapa' ? ' aria-current="page"' : '' ?>>Mapa</a>
         <a href="auditoria.php"<?= $activePage === 'auditoria' ? ' aria-current="page"' : '' ?>>Auditoría</a>
+        <a href="plan.php"<?= $activePage === 'plan' ? ' aria-current="page"' : '' ?>>Plan R01</a>
+        <a href="reporte.php"<?= $activePage === 'reporte' ? ' aria-current="page"' : '' ?>>Reporte</a>
+        <a href="informes.php"<?= $activePage === 'informes' ? ' aria-current="page"' : '' ?>>Informes</a>
     </nav>
 </header>
 <main class="container">

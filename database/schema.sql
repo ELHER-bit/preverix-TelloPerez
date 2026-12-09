@@ -319,6 +319,8 @@ CREATE TABLE informe_n8n (
     expediente_id INT NULL DEFAULT NULL,
     fecha DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     resumen VARCHAR(1000) NOT NULL DEFAULT '',
+    total_vacios INT NULL DEFAULT NULL,
+    payload LONGTEXT NULL DEFAULT NULL,
     PRIMARY KEY (informe_id),
     CONSTRAINT fk_informe_n8n_expediente
         FOREIGN KEY (expediente_id) REFERENCES expediente (expediente_id),
