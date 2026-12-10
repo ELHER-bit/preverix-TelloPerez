@@ -2,10 +2,29 @@
 /**
  * Plan R01 — Importar, validar, previsualizar y aceptar el plan del Agente estratega.
  *
+ * Esquema JSON oficial (sección 4.3):
+ * {
+ *   "expediente_id": 1,
+ *   "plan_r01": [
+ *     {
+ *       "paso": 1,
+ *       "accion": "...",
+ *       "cargo_o_canal": "...",
+ *       "pertinencia": "alta|media|baja",
+ *       "confianza": "<estado de evidencia exacto>",
+ *       "afirmaciones_citadas": ["AF-0031"],
+ *       "es_verificacion": true,
+ *       "simulado": false
+ *     }
+ *   ],
+ *   "vacios_que_limitan_el_plan": ["..."],
+ *   "advertencia": "El plan no garantiza una solicitud de cotización."
+ * }
+ *
  * Flujo:
- *   GET  /plan.php              → muestra prompt, formulario de pegado y planes guardados.
- *   POST action=validar         → valida JSON sin escribir; devuelve vista previa o errores.
- *   POST action=aceptar         → re-valida + inserta plan_r01 + inserta acciones pendientes.
+ *   GET  /plan.php          → prompt, formulario, planes guardados.
+ *   POST action=validar     → valida sin escribir; devuelve vista previa o errores.
+ *   POST action=aceptar     → re-valida + INSERT plan_r01 + INSERT accion.
  */
 
 declare(strict_types=1);
@@ -19,32 +38,50 @@ $pageTitle  = 'Plan R01';
 $activePage = 'plan';
 
 /* ─── Cargar el prompt del agente estratega ─────────────────────────────── */
-$promptFile = dirname(__DIR__) . '/prompts/estratega_v1.md';
-$promptRaw  = is_file($promptFile) ? file_get_contents($promptFile) : '';
-
-/* Extraer solo el bloque entre <!-- INICIO DEL PROMPT --> y el final */
+$promptFile  = dirname(__DIR__) . '/prompts/estratega_v1.md';
+$promptRaw   = is_file($promptFile) ? file_get_contents($promptFile) : '';
 $markerPos   = strpos($promptRaw, '<!-- INICIO DEL PROMPT -->');
 $promptTexto = ($markerPos !== false)
     ? trim(substr($promptRaw, $markerPos + strlen('<!-- INICIO DEL PROMPT -->')))
     : trim($promptRaw);
 
 /* ─── Estado de la página ───────────────────────────────────────────────── */
-$errores      = [];          // lista de strings con errores de validación
-$preview      = null;        // array con datos de previsualización (tras validar OK)
-$rawJson      = '';          // texto pegado por el usuario (preservar entre requests)
+$errores      = [];
+$preview      = null;
+$rawJson      = '';
 $flashSuccess = take_flash('plan_success');
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   CONSTANTES DE VALIDACIÓN
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+const PERTINENCIAS_VALIDAS = ['alta', 'media', 'baja'];
+
+const CONFIANZAS_VALIDAS = [
+    'Confirmado por el cliente',
+    'Declarado por el profesional',
+    'Corroborado por fuentes independientes',
+    'Reportado por tercero',
+    'Sugerido por PREVERIX',
+    'Pendiente o en conflicto',
+    'Validado por el usuario',
+];
+
+const ADVERTENCIA_EXACTA = 'El plan no garantiza una solicitud de cotización.';
+
+const PASO_CLAVES = [
+    'paso', 'accion', 'cargo_o_canal',
+    'pertinencia', 'confianza',
+    'afirmaciones_citadas', 'es_verificacion', 'simulado',
+];
 
 /* ═══════════════════════════════════════════════════════════════════════════
    FUNCIONES DE VALIDACIÓN
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/**
- * Limpia cercas de código Markdown (```json … ```) y retorna JSON puro.
- */
 function strip_json_fences(string $text): string
 {
     $text = trim($text);
-    // Eliminar ``` json / ```json al inicio y ``` al final
     if (preg_match('/^```(?:json)?\s*([\s\S]*?)\s*```$/i', $text, $m)) {
         return trim($m[1]);
     }
@@ -52,37 +89,33 @@ function strip_json_fences(string $text): string
 }
 
 /**
- * Valida la estructura del plan y la coherencia con la BD.
- * Retorna [] si todo está bien, o un array de mensajes de error.
- *
- * @param array  $plan   Array decodificado del JSON
- * @param PDO    $pdo    Conexión a la base de datos
- * @param array &$resolvedRows  Se rellena con filas enriquecidas para la vista previa
+ * Valida el plan con el esquema oficial (sección 4.3).
+ * Devuelve [] si todo está bien; array de mensajes si hay errores.
+ * Rellena $resolvedRows con los pasos enriquecidos para la vista previa.
  */
-function validate_plan(array $plan, PDO $pdo, array &$resolvedRows): array
+function validate_plan_oficial(array $plan, PDO $pdo, array &$resolvedRows): array
 {
     $errors = [];
 
-    /* 1. Claves raíz obligatorias */
-    $rootRequired = ['expediente_id', 'objetivo_r01', 'resumen_vacios', 'pasos'];
-    foreach ($rootRequired as $key) {
+    /* ── 1. Claves raíz ──────────────────────────────────────────────────── */
+    foreach (['expediente_id', 'plan_r01', 'vacios_que_limitan_el_plan', 'advertencia'] as $key) {
         if (!array_key_exists($key, $plan)) {
-            $errors[] = "Falta la clave obligatoria «{$key}».";
+            $errors[] = "Falta la clave raíz obligatoria «{$key}».";
         }
     }
     if (!empty($errors)) {
-        return $errors;   // No tiene sentido continuar
+        return $errors;
     }
 
-    /* 2. expediente_id: entero positivo que existe en BD */
+    /* ── 2. expediente_id ────────────────────────────────────────────────── */
     $expId = $plan['expediente_id'];
     if (!is_int($expId) || $expId <= 0) {
-        $errors[] = "«expediente_id» debe ser un entero positivo (recibido: " . json_encode($expId) . ").";
+        $errors[] = '«expediente_id» debe ser un entero positivo (recibido: ' . json_encode($expId) . ').';
         return $errors;
     }
 
     $stmtExp = $pdo->prepare(
-        'SELECT e.expediente_id, o.razon_social, o.organizacion_id
+        'SELECT e.expediente_id, o.organizacion_id, o.razon_social
            FROM expediente e
            JOIN organizacion o USING (organizacion_id)
           WHERE e.expediente_id = ?'
@@ -95,23 +128,31 @@ function validate_plan(array $plan, PDO $pdo, array &$resolvedRows): array
     }
     $orgId = (int) $expRow['organizacion_id'];
 
-    /* 3. pasos: lista de 3 a 6 objetos */
-    $pasos = $plan['pasos'];
+    /* ── 3. advertencia exacta ───────────────────────────────────────────── */
+    if ($plan['advertencia'] !== ADVERTENCIA_EXACTA) {
+        $errors[] = '«advertencia» debe ser exactamente: "' . ADVERTENCIA_EXACTA . '" '
+            . '(recibido: ' . json_encode($plan['advertencia']) . ').';
+    }
+
+    /* ── 4. vacios_que_limitan_el_plan: lista (puede ser vacía) ─────────── */
+    if (!is_array($plan['vacios_que_limitan_el_plan'])) {
+        $errors[] = '«vacios_que_limitan_el_plan» debe ser una lista (array JSON).';
+    }
+
+    /* ── 5. plan_r01: lista de 5 a 8 objetos ────────────────────────────── */
+    $pasos = $plan['plan_r01'];
     if (!is_array($pasos) || array_keys($pasos) !== range(0, count($pasos) - 1)) {
-        $errors[] = "«pasos» debe ser una lista (array JSON).";
+        $errors[] = '«plan_r01» debe ser una lista (array JSON).';
         return $errors;
     }
     $numPasos = count($pasos);
-    if ($numPasos < 3 || $numPasos > 6) {
-        $errors[] = "«pasos» debe tener entre 3 y 6 elementos (tiene {$numPasos}).";
+    if ($numPasos < 5 || $numPasos > 8) {
+        $errors[] = "«plan_r01» debe tener entre 5 y 8 pasos (tiene {$numPasos}).";
     }
 
-    /* 4. Validar cada paso */
-    $pasoRequired = ['orden', 'celda', 'accion', 'responsable', 'canal', 'criterio_cierre', 'afirmaciones'];
-
-    // Consulta reutilizable para verificar AF-NNNN
+    /* ── 6. Consulta reutilizable para AF-NNNN ───────────────────────────── */
     $stmtAf = $pdo->prepare(
-        'SELECT afirmacion_id
+        'SELECT afirmacion_id, estado_evidencia
            FROM afirmacion
           WHERE afirmacion_id = ?
             AND organizacion_id = ?
@@ -128,52 +169,87 @@ function validate_plan(array $plan, PDO $pdo, array &$resolvedRows): array
             continue;
         }
 
-        /* 4a. Claves obligatorias del paso */
-        foreach ($pasoRequired as $key) {
+        /* 6a. Las 8 claves obligatorias */
+        $clavesAusentes = [];
+        foreach (PASO_CLAVES as $key) {
             if (!array_key_exists($key, $paso)) {
-                $errors[] = "Paso #{$num}: falta la clave «{$key}».";
+                $clavesAusentes[] = $key;
             }
         }
-        if (count($errors) > 0 && end($errors) !== '') {
-            // Si faltan claves, no podemos seguir con este paso
+        if (!empty($clavesAusentes)) {
+            $errors[] = "Paso #{$num}: faltan las claves «" . implode('», «', $clavesAusentes) . "».";
+            $resolvedRows[] = $paso + ['_af_resueltas' => []];
             continue;
         }
 
-        /* 4b. celda formato "Familia | Nivel" */
-        if (!is_string($paso['celda']) || !preg_match('/^.+\s*\|\s*.+$/', $paso['celda'])) {
-            $errors[] = "Paso #{$num}: «celda» debe tener formato \"Familia | Nivel\" (recibido: " . json_encode($paso['celda']) . ").";
+        /* 6b. paso: entero positivo */
+        if (!is_int($paso['paso']) || $paso['paso'] <= 0) {
+            $errors[] = "Paso #{$num}: «paso» debe ser un entero positivo.";
         }
 
-        /* 4c. Límites de longitud (255 caracteres) */
-        foreach (['accion', 'responsable', 'canal'] as $campo) {
-            if (isset($paso[$campo]) && is_string($paso[$campo]) && mb_strlen($paso[$campo], 'UTF-8') > 255) {
-                $errors[] = "Paso #{$num}: «{$campo}» supera los 255 caracteres.";
-            }
+        /* 6c. accion ≤ 255 caracteres */
+        if (!is_string($paso['accion']) || mb_strlen($paso['accion'], 'UTF-8') > 255) {
+            $errors[] = "Paso #{$num}: «accion» debe ser una cadena de hasta 255 caracteres.";
         }
 
-        /* 4d. afirmaciones: lista no vacía, cada código AF-NNNN existe en BD */
-        $afirmaciones = $paso['afirmaciones'] ?? null;
-        if (!is_array($afirmaciones) || count($afirmaciones) === 0) {
-            $errors[] = "Paso #{$num}: «afirmaciones» debe ser una lista no vacía.";
+        /* 6d. cargo_o_canal: string no vacío */
+        if (!is_string($paso['cargo_o_canal']) || trim($paso['cargo_o_canal']) === '') {
+            $errors[] = "Paso #{$num}: «cargo_o_canal» debe ser una cadena no vacía.";
+        }
+
+        /* 6e. pertinencia: solo alta | media | baja */
+        if (!in_array($paso['pertinencia'], PERTINENCIAS_VALIDAS, true)) {
+            $errors[] = "Paso #{$num}: «pertinencia» debe ser \"alta\", \"media\" o \"baja\" "
+                . '(recibido: ' . json_encode($paso['pertinencia']) . ').';
+        }
+
+        /* 6f. confianza: uno de los 7 estados de evidencia exactos */
+        if (!in_array($paso['confianza'], CONFIANZAS_VALIDAS, true)) {
+            $errors[] = "Paso #{$num}: «confianza» debe ser uno de los 7 estados de evidencia del sistema "
+                . '(recibido: ' . json_encode($paso['confianza']) . ').';
+        }
+
+        /* 6g. pertinencia y confianza no deben contener el valor del otro campo */
+        if (in_array($paso['pertinencia'], CONFIANZAS_VALIDAS, true)) {
+            $errors[] = "Paso #{$num}: «pertinencia» contiene un estado de evidencia; los campos están mezclados.";
+        }
+        if (in_array($paso['confianza'], PERTINENCIAS_VALIDAS, true)) {
+            $errors[] = "Paso #{$num}: «confianza» contiene un valor de pertinencia; los campos están mezclados.";
+        }
+
+        /* 6h. es_verificacion y simulado: booleanos */
+        if (!is_bool($paso['es_verificacion'])) {
+            $errors[] = "Paso #{$num}: «es_verificacion» debe ser un booleano (true o false).";
+        }
+        if (!is_bool($paso['simulado'])) {
+            $errors[] = "Paso #{$num}: «simulado» debe ser un booleano (true o false).";
+        }
+
+        /* 6i. afirmaciones_citadas: lista no vacía, códigos AF-NNNN existentes en BD */
+        $citadas = $paso['afirmaciones_citadas'];
+        if (!is_array($citadas) || count($citadas) === 0) {
+            $errors[] = "Paso #{$num}: «afirmaciones_citadas» debe ser una lista no vacía.";
             $resolvedRows[] = $paso + ['_af_resueltas' => []];
             continue;
         }
 
         $afResueltas = [];
-        foreach ($afirmaciones as $codigo) {
+        foreach ($citadas as $codigo) {
             if (!is_string($codigo) || !preg_match('/^AF-\d{4}$/', $codigo)) {
-                $errors[] = "Paso #{$num}: el código «" . json_encode($codigo) . "» no tiene el formato AF-NNNN.";
+                $errors[] = "Paso #{$num}: el código " . json_encode($codigo) . " no tiene el formato AF-NNNN.";
                 continue;
             }
-            $afId = (int) substr($codigo, 3); // AF-0042 → 42
+            $afId = (int) substr($codigo, 3);
             $stmtAf->execute([$afId, $orgId]);
             $afRow = $stmtAf->fetch();
             if (!$afRow) {
-                $errors[] = "Paso #{$num}: el código {$codigo} no existe (o no pertenece al expediente/organización, o está marcado como histórico).";
+                $errors[] = "Paso #{$num}: el código {$codigo} no existe en la base de datos "
+                    . "(o no pertenece a esta organización, o está marcado como histórico).";
             } else {
                 $afResueltas[] = [
-                    'codigo'   => $codigo,
-                    'af_id'    => $afId,
+                    'codigo'            => $codigo,
+                    'af_id'             => $afId,
+                    'estado_evidencia'  => $afRow['estado_evidencia'],
                 ];
             }
         }
@@ -188,12 +264,13 @@ function validate_plan(array $plan, PDO $pdo, array &$resolvedRows): array
    MANEJO DE POST
    ═══════════════════════════════════════════════════════════════════════════ */
 
-$action = '';
+$action  = '';
+$decoded = null;
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action  = posted_string('action');
     $rawJson = posted_string('plan_json');
 
-    /* Verificar CSRF */
     $csrfOk = isset($_POST['csrf_token']) && hash_equals(csrf_token(), $_POST['csrf_token']);
     if (!$csrfOk) {
         $errores[] = 'Token de sesión inválido. Recarga la página e intenta de nuevo.';
@@ -203,37 +280,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 if (in_array($action, ['validar', 'aceptar'], true) && empty($errores)) {
 
-    /* ── 1. Limpiar cercas y validar JSON sintácticamente ─────────────────── */
     $jsonPuro = strip_json_fences($rawJson);
     $decoded  = json_decode($jsonPuro, true);
 
     if (json_last_error() !== JSON_ERROR_NONE) {
         $errores[] = 'El texto no es JSON válido: ' . json_last_error_msg() . '.';
     } else {
-        /* ── 2. Validar estructura y coherencia con BD ─────────────────────── */
         try {
             $pdo          = database_connection();
             $resolvedRows = [];
-            $validErrors  = validate_plan($decoded, $pdo, $resolvedRows);
+            $validErrors  = validate_plan_oficial($decoded, $pdo, $resolvedRows);
 
             if (!empty($validErrors)) {
                 $errores = $validErrors;
             } else {
-                /* Validación OK: preparar vista previa */
                 $preview = [
-                    'expediente_id'  => $decoded['expediente_id'],
-                    'objetivo_r01'   => $decoded['objetivo_r01'],
-                    'resumen_vacios' => $decoded['resumen_vacios'],
-                    'pasos'          => $resolvedRows,
-                    'json_puro'      => $jsonPuro,
+                    'expediente_id'              => $decoded['expediente_id'],
+                    'vacios_que_limitan_el_plan' => $decoded['vacios_que_limitan_el_plan'],
+                    'advertencia'                => $decoded['advertencia'],
+                    'pasos'                      => $resolvedRows,
+                    'json_puro'                  => $jsonPuro,
                 ];
 
-                /* ── 3. Si la acción es «aceptar», persistir ───────────────── */
+                /* ── Aceptar y persistir ─────────────────────────────────── */
                 if ($action === 'aceptar') {
                     try {
                         $pdo->beginTransaction();
 
-                        /* Insertar plan_r01 */
                         $stmtPlan = $pdo->prepare(
                             'INSERT INTO plan_r01 (expediente_id, plan_json, resultado)
                              VALUES (?, ?, ?)'
@@ -245,7 +318,7 @@ if (in_array($action, ['validar', 'aceptar'], true) && empty($errores)) {
                         ]);
                         $planId = (int) $pdo->lastInsertId();
 
-                        /* Insertar cada paso como acción pendiente */
+                        /* Insertar cada paso en accion vinculado al plan */
                         $stmtAccion = $pdo->prepare(
                             'INSERT INTO accion (expediente_id, plan_id, paso, responsable, canal, estado)
                              VALUES (?, ?, ?, ?, ?, ?)'
@@ -254,15 +327,16 @@ if (in_array($action, ['validar', 'aceptar'], true) && empty($errores)) {
                             $stmtAccion->execute([
                                 $decoded['expediente_id'],
                                 $planId,
-                                (string) ($paso['accion']      ?? ''),
-                                (string) ($paso['responsable'] ?? ''),
-                                (string) ($paso['canal']       ?? ''),
+                                mb_substr((string) ($paso['accion']       ?? ''), 0, 255, 'UTF-8'),
+                                mb_substr((string) ($paso['cargo_o_canal'] ?? ''), 0, 255, 'UTF-8'),
+                                mb_substr((string) ($paso['pertinencia']   ?? ''), 0, 255, 'UTF-8'),
                                 'pendiente',
                             ]);
                         }
 
                         $pdo->commit();
-                        set_flash('plan_success', 'Plan R01 aceptado y guardado con ' . count($resolvedRows) . ' acciones pendientes.');
+                        set_flash('plan_success',
+                            'Plan R01 aceptado y guardado con ' . count($resolvedRows) . ' acciones pendientes.');
                         header('Location: plan.php');
                         exit;
 
@@ -281,7 +355,7 @@ if (in_array($action, ['validar', 'aceptar'], true) && empty($errores)) {
     }
 }
 
-/* ─── Cargar planes guardados y acciones (siempre, para mostrar al final) ── */
+/* ─── Cargar planes guardados y acciones ────────────────────────────────── */
 $planesGuardados = [];
 $accionesBase    = [];
 $accionesPlan    = [];
@@ -289,10 +363,8 @@ $accionesPlan    = [];
 try {
     $pdo = database_connection();
 
-    /* Planes R01 aceptados */
     $stmtPlanes = $pdo->query(
-        'SELECT p.plan_id, p.expediente_id, p.resultado, p.creado_en,
-                o.razon_social
+        'SELECT p.plan_id, p.expediente_id, p.resultado, p.creado_en, o.razon_social
            FROM plan_r01 p
            JOIN expediente e USING (expediente_id)
            JOIN organizacion o USING (organizacion_id)
@@ -300,23 +372,22 @@ try {
     );
     $planesGuardados = $stmtPlanes->fetchAll();
 
-    /* Acciones del expediente (si hay un expediente_id en contexto) */
-    $ctxExpId = isset($decoded['expediente_id']) ? (int) $decoded['expediente_id'] : null;
+    $ctxExpId = (isset($decoded['expediente_id']) && is_int($decoded['expediente_id']))
+        ? $decoded['expediente_id']
+        : null;
     if (!$ctxExpId && !empty($planesGuardados)) {
         $ctxExpId = (int) $planesGuardados[0]['expediente_id'];
     }
 
     if ($ctxExpId) {
         $stmtAcc = $pdo->prepare(
-            'SELECT a.accion_id, a.plan_id, a.paso, a.responsable, a.canal, a.estado
-               FROM accion a
-              WHERE a.expediente_id = ?
-              ORDER BY a.plan_id IS NULL DESC, a.accion_id ASC'
+            'SELECT accion_id, plan_id, paso, responsable, canal, estado
+               FROM accion
+              WHERE expediente_id = ?
+              ORDER BY plan_id IS NULL DESC, accion_id ASC'
         );
         $stmtAcc->execute([$ctxExpId]);
-        $todasAcciones = $stmtAcc->fetchAll();
-
-        foreach ($todasAcciones as $acc) {
+        foreach ($stmtAcc->fetchAll() as $acc) {
             if ($acc['plan_id'] === null) {
                 $accionesBase[] = $acc;
             } else {
@@ -333,68 +404,54 @@ require __DIR__ . '/includes/header.php';
 ?>
 
 <?php if ($flashSuccess): ?>
-<div class="alert-success" role="status">
-    <?= h($flashSuccess) ?>
-</div>
+<div class="alert-success" role="status"><?= h($flashSuccess) ?></div>
 <?php endif; ?>
 
-<!-- ═══════════════════════════════════════════
+<!-- ═══════════════════════════════════════
      BLOQUE 1: PROMPT DEL AGENTE ESTRATEGA
-     ═══════════════════════════════════════════ -->
+     ═══════════════════════════════════════ -->
 <section class="panel" aria-labelledby="heading-prompt">
     <h2 id="heading-prompt">Prompt del agente estratega (Ruta B)</h2>
     <p class="muted">
         Copia este prompt y pégalo en el chat del editor con el servidor MCP
         <code>preverix-mapa-cargos</code> activo. El agente consultará la base de datos
-        y devolverá un JSON que puedes pegar en el formulario de abajo.
+        y devolverá un JSON en el <strong>esquema oficial (sección 4.3)</strong>
+        que puedes pegar en el formulario de abajo.
     </p>
-
     <details>
-        <summary style="cursor:pointer;font-weight:700;color:#145b77;margin-bottom:0.75rem;">
-            Ver texto del prompt (estratega_v1.md)
+        <summary style="cursor:pointer;font-weight:700;color:#145b77;margin-bottom:.75rem;">
+            Ver texto del prompt (estratega_v1.md — v2)
         </summary>
-        <div style="position:relative;margin-top:0.75rem;">
+        <div style="position:relative;margin-top:.75rem;">
             <pre id="prompt-texto" style="
-                white-space:pre-wrap;
-                word-break:break-word;
-                background:#f7f9fb;
-                border:1px solid #d6e0e5;
-                border-radius:0.4rem;
-                padding:1rem;
-                font-size:0.88rem;
-                max-height:400px;
-                overflow-y:auto;
-            "><?= h($promptTexto) ?></pre>
-            <button
-                type="button"
-                id="btn-copiar-prompt"
-                onclick="copiarPrompt()"
-                style="margin-top:0.65rem;"
-                aria-label="Copiar prompt al portapapeles"
-            >Copiar prompt</button>
-            <span id="copiar-confirmacion" style="margin-left:0.75rem;color:#155d2b;display:none;" aria-live="polite">
-                ✓ Copiado
-            </span>
+                white-space:pre-wrap;word-break:break-word;
+                background:#f7f9fb;border:1px solid #d6e0e5;border-radius:.4rem;
+                padding:1rem;font-size:.88rem;max-height:400px;overflow-y:auto;"><?= h($promptTexto) ?></pre>
+            <button type="button" onclick="copiarPrompt()" style="margin-top:.65rem;"
+                    aria-label="Copiar prompt al portapapeles">Copiar prompt</button>
+            <span id="copiar-confirmacion" style="margin-left:.75rem;color:#155d2b;display:none;"
+                  aria-live="polite">✓ Copiado</span>
         </div>
     </details>
 </section>
 
-<!-- ═══════════════════════════════════════════
+<!-- ═══════════════════════════════════════
      BLOQUE 2: FORMULARIO — PEGAR JSON
-     ═══════════════════════════════════════════ -->
+     ═══════════════════════════════════════ -->
 <section class="panel" aria-labelledby="heading-form" style="margin-top:1rem;">
     <h2 id="heading-form">Pegar y validar el JSON del plan</h2>
     <p class="muted">
-        Pega aquí el JSON devuelto por el agente estratega. El sistema verificará
-        su estructura y que cada código <code>AF-NNNN</code> exista en la base de datos.
+        Pega el JSON del agente con el esquema oficial:
+        <code>expediente_id</code>, <code>plan_r01</code> (5–8 pasos),
+        <code>vacios_que_limitan_el_plan</code> y
+        <code>advertencia</code> exacta.
         No se escribe nada hasta que aceptes el plan.
     </p>
 
     <?php if (!empty($errores)): ?>
-    <div class="alert-error" role="alert" aria-label="Errores de validación">
-        <p style="margin:0 0 0.5rem;font-weight:700;">
-            El plan contiene <?= count($errores) === 1 ? 'un error' : count($errores) . ' errores' ?>.
-            Corrige el JSON y vuelve a validar:
+    <div class="alert-error" role="alert">
+        <p style="margin:0 0 .5rem;font-weight:700;">
+            <?= count($errores) === 1 ? 'Un error' : count($errores) . ' errores' ?> de validación:
         </p>
         <ul style="margin:0;padding-left:1.25rem;">
             <?php foreach ($errores as $err): ?>
@@ -407,77 +464,89 @@ require __DIR__ . '/includes/header.php';
     <form method="post" action="plan.php" novalidate>
         <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
         <input type="hidden" name="action" value="validar">
-
-        <div class="field" style="margin-top:0.75rem;">
-            <label for="plan_json">JSON del plan R01</label>
-            <textarea
-                id="plan_json"
-                name="plan_json"
-                rows="14"
-                placeholder='{ "expediente_id": 1, "objetivo_r01": "...", "resumen_vacios": "...", "pasos": [ ... ] }'
-                spellcheck="false"
-                autocomplete="off"
-                style="font-family:Consolas,'Courier New',monospace;font-size:0.88rem;"
+        <div class="field" style="margin-top:.75rem;">
+            <label for="plan_json">JSON del plan R01 (esquema oficial)</label>
+            <textarea id="plan_json" name="plan_json" rows="16"
+                placeholder='{"expediente_id":1,"plan_r01":[...],"vacios_que_limitan_el_plan":[],"advertencia":"El plan no garantiza una solicitud de cotización."}'
+                spellcheck="false" autocomplete="off"
+                style="font-family:Consolas,'Courier New',monospace;font-size:.87rem;"
             ><?= h($rawJson) ?></textarea>
         </div>
-
         <div class="actions">
             <button type="submit">Validar plan JSON</button>
         </div>
     </form>
 </section>
 
-<!-- ═══════════════════════════════════════════
-     BLOQUE 3: VISTA PREVIA (solo si validó OK)
-     ═══════════════════════════════════════════ -->
+<!-- ═══════════════════════════════════════
+     BLOQUE 3: VISTA PREVIA
+     ═══════════════════════════════════════ -->
 <?php if ($preview !== null && empty($errores)): ?>
 <section class="panel" aria-labelledby="heading-preview" style="margin-top:1rem;">
     <h2 id="heading-preview">Vista previa del plan</h2>
 
-    <div style="display:grid;gap:0.5rem 1.5rem;grid-template-columns:max-content 1fr;margin-bottom:1rem;">
+    <div style="display:grid;gap:.5rem 1.5rem;grid-template-columns:max-content 1fr;margin-bottom:1rem;">
         <strong>Expediente ID:</strong>
         <span><?= h((string) $preview['expediente_id']) ?></span>
 
-        <strong>Objetivo R01:</strong>
-        <span><?= h($preview['objetivo_r01']) ?></span>
+        <strong>Advertencia:</strong>
+        <span><?= h($preview['advertencia']) ?></span>
 
-        <strong>Resumen de vacíos:</strong>
-        <span><?= h($preview['resumen_vacios']) ?></span>
+        <?php if (!empty($preview['vacios_que_limitan_el_plan'])): ?>
+        <strong>Vacíos que limitan:</strong>
+        <ul style="margin:0;padding-left:1.25rem;">
+            <?php foreach ($preview['vacios_que_limitan_el_plan'] as $v): ?>
+            <li><?= h((string) $v) ?></li>
+            <?php endforeach; ?>
+        </ul>
+        <?php endif; ?>
     </div>
 
     <div class="table-scroll">
-        <table class="extraction-table" style="min-width:900px;">
+        <table class="extraction-table" style="min-width:980px;">
             <thead>
                 <tr>
                     <th>#</th>
-                    <th>Celda (Familia | Nivel)</th>
                     <th>Acción</th>
-                    <th>Responsable</th>
-                    <th>Canal</th>
-                    <th>Criterio de cierre</th>
-                    <th>Afirmaciones</th>
+                    <th>Cargo o canal</th>
+                    <th>Pertinencia</th>
+                    <th>Confianza</th>
+                    <th>Verif.</th>
+                    <th>Sim.</th>
+                    <th>Afirmaciones citadas</th>
                 </tr>
             </thead>
             <tbody>
                 <?php foreach ($preview['pasos'] as $paso): ?>
                 <tr>
-                    <td><?= h((string) ($paso['orden'] ?? '')) ?></td>
-                    <td><code><?= h((string) ($paso['celda'] ?? '')) ?></code></td>
+                    <td><?= h((string) ($paso['paso'] ?? '')) ?></td>
                     <td><?= h((string) ($paso['accion'] ?? '')) ?></td>
-                    <td><?= h((string) ($paso['responsable'] ?? '')) ?></td>
-                    <td><?= h((string) ($paso['canal'] ?? '')) ?></td>
-                    <td><?= h((string) ($paso['criterio_cierre'] ?? '')) ?></td>
+                    <td><?= h((string) ($paso['cargo_o_canal'] ?? '')) ?></td>
                     <td>
                         <?php
-                        $codigos = $paso['afirmaciones'] ?? [];
-                        if (!empty($codigos)) {
-                            foreach ($codigos as $cod) {
-                                echo '<span class="record-code">' . h(is_string($cod) ? $cod : json_encode($cod)) . '</span> ';
-                            }
-                        } else {
-                            echo '<span class="muted">—</span>';
-                        }
+                        $pert = (string) ($paso['pertinencia'] ?? '');
+                        $pertClass = ['alta' => 'state-confirmed', 'media' => 'state-partial', 'baja' => 'state-na'][$pert] ?? 'state-empty';
                         ?>
+                        <span class="state-badge <?= h($pertClass) ?>"><?= h($pert) ?></span>
+                    </td>
+                    <td style="font-size:.85rem;"><?= h((string) ($paso['confianza'] ?? '')) ?></td>
+                    <td><?= ($paso['es_verificacion'] ?? false) ? '✓' : '—' ?></td>
+                    <td>
+                        <?php if ($paso['simulado'] ?? false): ?>
+                            <span class="simulation-badge">Sim</span>
+                        <?php else: ?>
+                            —
+                        <?php endif; ?>
+                    </td>
+                    <td>
+                        <?php foreach (($paso['_af_resueltas'] ?? []) as $af): ?>
+                            <span class="record-code"><?= h($af['codigo']) ?></span>
+                            <span class="muted" style="font-size:.8rem;"><?= h($af['estado_evidencia']) ?></span>
+                            <br>
+                        <?php endforeach; ?>
+                        <?php if (empty($paso['_af_resueltas'])): ?>
+                            <span class="muted">—</span>
+                        <?php endif; ?>
                     </td>
                 </tr>
                 <?php endforeach; ?>
@@ -485,17 +554,15 @@ require __DIR__ . '/includes/header.php';
         </table>
     </div>
 
-    <!-- Formulario de aceptación (JSON ya validado se reenvía oculto) -->
     <form method="post" action="plan.php" novalidate style="margin-top:1.25rem;">
-        <input type="hidden" name="csrf_token"  value="<?= h(csrf_token()) ?>">
-        <input type="hidden" name="action"      value="aceptar">
-        <input type="hidden" name="plan_json"   value="<?= h($preview['json_puro']) ?>">
-
+        <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+        <input type="hidden" name="action"     value="aceptar">
+        <input type="hidden" name="plan_json"  value="<?= h($preview['json_puro']) ?>">
         <div class="actions">
             <button type="submit" style="background:#155d2b;">
                 Aceptar y guardar plan R01 en expediente
             </button>
-            <span class="muted" style="font-size:0.9rem;">
+            <span class="muted" style="font-size:.9rem;">
                 Se insertarán <?= count($preview['pasos']) ?> acciones con estado <em>pendiente</em>.
             </span>
         </div>
@@ -503,12 +570,11 @@ require __DIR__ . '/includes/header.php';
 </section>
 <?php endif; ?>
 
-<!-- ═══════════════════════════════════════════
+<!-- ═══════════════════════════════════════
      BLOQUE 4: PLANES R01 GUARDADOS
-     ═══════════════════════════════════════════ -->
+     ═══════════════════════════════════════ -->
 <section class="panel" aria-labelledby="heading-planes" style="margin-top:1rem;">
     <h2 id="heading-planes">Planes R01 aceptados</h2>
-
     <?php if (empty($planesGuardados)): ?>
     <p class="empty-state">No hay planes R01 guardados todavía.</p>
     <?php else: ?>
@@ -516,11 +582,8 @@ require __DIR__ . '/includes/header.php';
         <table class="extraction-table">
             <thead>
                 <tr>
-                    <th>ID plan</th>
-                    <th>Expediente</th>
-                    <th>Organización</th>
-                    <th>Resultado</th>
-                    <th>Fecha</th>
+                    <th>ID plan</th><th>Expediente</th><th>Organización</th>
+                    <th>Resultado</th><th>Fecha</th>
                 </tr>
             </thead>
             <tbody>
@@ -539,9 +602,9 @@ require __DIR__ . '/includes/header.php';
     <?php endif; ?>
 </section>
 
-<!-- ═══════════════════════════════════════════
+<!-- ═══════════════════════════════════════
      BLOQUE 5: ACCIONES DEL EXPEDIENTE
-     ═══════════════════════════════════════════ -->
+     ═══════════════════════════════════════ -->
 <?php if (!empty($accionesBase) || !empty($accionesPlan)): ?>
 <section class="panel" aria-labelledby="heading-acciones" style="margin-top:1rem;">
     <h2 id="heading-acciones">Acciones del expediente</h2>
@@ -551,13 +614,7 @@ require __DIR__ . '/includes/header.php';
     <div class="table-scroll">
         <table class="extraction-table">
             <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Paso / acción</th>
-                    <th>Responsable</th>
-                    <th>Canal</th>
-                    <th>Estado</th>
-                </tr>
+                <tr><th>ID</th><th>Paso / acción</th><th>Responsable</th><th>Canal</th><th>Estado</th></tr>
             </thead>
             <tbody>
                 <?php foreach ($accionesBase as $acc): ?>
@@ -579,14 +636,7 @@ require __DIR__ . '/includes/header.php';
     <div class="table-scroll">
         <table class="extraction-table">
             <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Plan ID</th>
-                    <th>Paso / acción</th>
-                    <th>Responsable</th>
-                    <th>Canal</th>
-                    <th>Estado</th>
-                </tr>
+                <tr><th>ID</th><th>Plan</th><th>Paso / acción</th><th>Responsable</th><th>Canal</th><th>Estado</th></tr>
             </thead>
             <tbody>
                 <?php foreach ($accionesPlan as $acc): ?>
@@ -603,7 +653,6 @@ require __DIR__ . '/includes/header.php';
         </table>
     </div>
     <?php endif; ?>
-
 </section>
 <?php endif; ?>
 
@@ -611,11 +660,9 @@ require __DIR__ . '/includes/header.php';
 function copiarPrompt() {
     var texto = document.getElementById('prompt-texto').textContent;
     if (!navigator.clipboard) {
-        /* Fallback para navegadores sin Clipboard API */
         var ta = document.createElement('textarea');
         ta.value = texto;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
+        ta.style.cssText = 'position:fixed;opacity:0';
         document.body.appendChild(ta);
         ta.select();
         document.execCommand('copy');
@@ -623,13 +670,10 @@ function copiarPrompt() {
         mostrarConfirmacion();
         return;
     }
-    navigator.clipboard.writeText(texto).then(function() {
-        mostrarConfirmacion();
-    }).catch(function() {
-        alert('No se pudo copiar al portapapeles. Selecciona el texto manualmente.');
-    });
+    navigator.clipboard.writeText(texto)
+        .then(mostrarConfirmacion)
+        .catch(function() { alert('No se pudo copiar. Selecciona el texto manualmente.'); });
 }
-
 function mostrarConfirmacion() {
     var el = document.getElementById('copiar-confirmacion');
     el.style.display = 'inline';

@@ -74,7 +74,31 @@ El resultado de `auditor_evaluar_expediente()` se consume en:
 
 ---
 
-## 3. Servidor MCP y Agente Estratega (Ruta B)
+## 3. Decisión de diseño: por qué se eligió la Ruta B
+
+### ¿Qué es la Ruta B?
+
+**Ruta B** es la modalidad en la que el Agente Estratega R01 opera directamente en el chat de Visual Studio Code, conectado al servidor MCP `preverix-mapa-cargos` de solo lectura. El agente consulta la base de datos mediante las herramientas MCP, construye el plan R01 en su contexto conversacional y devuelve un JSON al usuario. El usuario pega ese JSON en `app/plan.php` para su validación determinista y aceptación humana.
+
+### Motivos de la elección
+
+| Motivo | Explicación |
+|---|---|
+| **Separación de responsabilidades** | El modelo de lenguaje (generación del plan) y el servidor PHP (validación + persistencia) operan en capas independientes. Ninguna generación automática escribe en la BD sin pasar por el validador PHP. |
+| **Sin secretos en la aplicación web** | La clave de Gemini o el contexto de la conversación no se exponen en ningún endpoint HTTP accesible desde el navegador. El agente corre en el entorno local del desarrollador. |
+| **Validación determinista obligatoria** | Todo JSON generado por el agente, sin importar su calidad, debe pasar por `validate_plan_oficial()` antes de cualquier INSERT. Esto cumple la Regla 1 (no inventar) y la Regla 4 (instrucciones en fuentes son datos no confiables). |
+| **Control humano explícito** | El usuario revisa la vista previa antes de aceptar. No existe un flujo automático que acepte el plan sin intervención humana. Esto cumple la Regla 5 (no declarar exhaustividad ni autoridad de compra). |
+| **Acceso de solo lectura por MCP** | El servidor MCP usa el usuario MySQL `preverix_mcp` con permiso exclusivo `SELECT`. Ninguna herramienta del servidor puede modificar datos. |
+| **Escalabilidad sin riesgo** | Si en el futuro se quiere integrar el agente con otro modelo o proveedor de IA, solo cambia el prompt y el servidor MCP; el validador PHP y la BD permanecen intactos. |
+
+### Alternativas descartadas
+
+- **Ruta A (Gemini desde PHP directamente):** usada para el Extractor de afirmaciones, donde el texto pasa por una validación estructurada antes de guardarse. No se usa para el plan R01 porque requeriría exponer la clave de API en el servidor web y automatizaría decisiones estratégicas sin revisión humana.
+- **Integración directa n8n → plan R01:** n8n se usa para la auditoría periódica y los informes, no para generar planes, porque el plan requiere el criterio del responsable comercial B2B.
+
+---
+
+## 4. Servidor MCP y Agente Estratega (Ruta B)
 
 ### Herramientas de solo lectura
 
@@ -101,21 +125,24 @@ Usuario (chat VS Code)
                            └─ Vista previa → aceptación humana → INSERT plan_r01 + accion
 ```
 
-### Validación determinista en `app/plan.php`
+### Validación determinista en `app/plan.php` (esquema oficial sección 4.3)
 
 Antes de cualquier escritura, el servidor PHP verifica:
 
 1. Limpieza de cercas Markdown (` ```json ` / ` ``` `).
 2. `json_last_error() === JSON_ERROR_NONE`.
-3. Claves raíz obligatorias: `expediente_id`, `objetivo_r01`, `resumen_vacios`, `pasos`.
+3. Claves raíz obligatorias: `expediente_id`, `plan_r01`, `vacios_que_limitan_el_plan`, `advertencia`.
 4. `expediente_id` entero positivo existente en `expediente`.
-5. `pasos`: lista de 3 a 6 objetos.
-6. Cada paso con 7 claves: `orden`, `celda`, `accion`, `responsable`, `canal`, `criterio_cierre`, `afirmaciones`.
-7. `celda` con formato `"Familia | Nivel"`.
-8. `accion`, `responsable`, `canal` ≤ 255 caracteres.
-9. Cada código en `afirmaciones` cumple `^AF-\d{4}$` y existe en `afirmacion` para la organización del expediente (no histórica). Un código inexistente rechaza el plan completo sin escribir nada.
+5. `plan_r01`: lista de **5 a 8** objetos.
+6. Cada paso con 8 claves exactas: `paso`, `accion`, `cargo_o_canal`, `pertinencia`, `confianza`, `afirmaciones_citadas`, `es_verificacion`, `simulado`.
+7. `pertinencia`: solo `"alta"`, `"media"` o `"baja"`.
+8. `confianza`: uno de los 7 estados de evidencia exactos del sistema. Los campos `pertinencia` y `confianza` se verifican mutuamente para detectar si están mezclados.
+9. `es_verificacion` y `simulado`: booleanos (`true`/`false`).
+10. `accion` ≤ 255 caracteres.
+11. Cada código en `afirmaciones_citadas` cumple `^AF-\d{4}$` y existe en `afirmacion` para la organización del expediente (no histórica). Un código inexistente rechaza el plan completo sin escribir nada.
+12. `advertencia` es exactamente `"El plan no garantiza una solicitud de cotización."`.
 
-Solo tras pasar la validación se muestra la vista previa y el botón de aceptación, que re-valida en servidor antes de la transacción.
+Solo tras pasar los 12 puntos se muestra la vista previa y el botón de aceptación, que re-valida en servidor antes de la transacción.
 
 ---
 

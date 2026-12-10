@@ -1,0 +1,172 @@
+{
+  "name": "PREVERIX — Auditoría automática con condicional",
+  "nodes": [
+    {
+      "id": "node-1-disparador",
+      "name": "Disparador",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [180, 300],
+      "parameters": {}
+    },
+    {
+      "id": "node-2-get-auditoria",
+      "name": "GET Auditoría",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [400, 300],
+      "parameters": {
+        "method": "GET",
+        "url": "http://localhost/preverix-TelloPerez/app/api/auditoria.php",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "expediente_id",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "node-3-if-vacios",
+      "name": "IF total_vacios > 0",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [620, 300],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-vacios",
+              "leftValue": "={{ $json.total_vacios }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": false
+      }
+    },
+    {
+      "id": "node-4-code-resumen",
+      "name": "Resumen ejecutivo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [840, 200],
+      "parameters": {
+        "jsCode": "// Resumen ejecutivo de 5 líneas — solo usa datos reales del JSON de auditoría.\n// No inventa información: si un campo no viene, usa el valor por defecto indicado.\n\nconst auditoria = $input.first().json;\n\n// Línea 1: Expediente e identificador\nconst expId = auditoria.expediente_id ?? 'desconocido';\nconst linea1 = `Expediente #${expId}.`;\n\n// Línea 2: Total de vacíos detectados\nconst totalVacios = auditoria.total_vacios ?? 0;\nconst linea2 = `Vacíos detectados: ${totalVacios}.`;\n\n// Línea 3: Celdas críticas (Sin evidencia o Solo sugerida)\nconst celdasCriticas = (auditoria.celdas ?? []).filter(\n  c => c.estado === 'Sin evidencia' || c.estado === 'Solo sugerida'\n);\nconst linea3 = celdasCriticas.length > 0\n  ? `Celdas críticas: ${celdasCriticas.map(c => `${c.familia} / ${c.nivel}`).join('; ')}.`\n  : 'Sin celdas críticas.';\n\n// Línea 4: Estado del umbral R00 → R01\nconst umbral = auditoria.umbral_r01 ?? {};\nconst linea4 = `Umbral R01: ${umbral.habilitado ? 'habilitado' : 'pendiente'}. ${umbral.motivo ?? ''}`\n  .substring(0, 200).trim() + '.';\n\n// Línea 5: Aviso de no exhaustividad (frase fija del sistema)\nconst linea5 = 'Resultado no exhaustivo: un vacío detectado no prueba que no existan otros cargos.';\n\n// Resumen final (máximo 1000 caracteres)\nlet resumen = [linea1, linea2, linea3, linea4, linea5].join(' ');\nif (resumen.length > 1000) {\n  resumen = resumen.substring(0, 997) + '...';\n}\n\n// Payload completo para archivo histórico en informe_n8n\nconst payload = {\n  celdas     : auditoria.celdas              ?? [],\n  vacios     : auditoria.vacios              ?? [],\n  conflictos : auditoria.conflictos          ?? [],\n  umbral_r01 : auditoria.umbral_r01          ?? {},\n  cobertura  : auditoria.cobertura           ?? 'no exhaustiva',\n};\n\nreturn [\n  {\n    json: {\n      expediente_id : expId,\n      total_vacios  : totalVacios,\n      resumen       : resumen,\n      payload       : payload\n    }\n  }\n];\n"
+      }
+    },
+    {
+      "id": "node-5-post-informe",
+      "name": "POST Informe",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1060, 200],
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost/preverix-TelloPerez/app/api/informe.php",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            },
+            {
+              "name": "X-PREVERIX-TOKEN",
+              "value": "={{ $vars.PREVERIX_TOKEN ?? '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Disparador": {
+      "main": [
+        [
+          {
+            "node": "GET Auditoría",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Auditoría": {
+      "main": [
+        [
+          {
+            "node": "IF total_vacios > 0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF total_vacios > 0": {
+      "main": [
+        [
+          {
+            "node": "Resumen ejecutivo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Resumen ejecutivo": {
+      "main": [
+        [
+          {
+            "node": "POST Informe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "pinData": {},
+  "versionId": "preverix-auditoria-v1",
+  "triggerCount": 0,
+  "tags": []
+}
