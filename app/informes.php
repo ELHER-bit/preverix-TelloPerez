@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/includes/error_handler.php';
 
 start_app_session();
 
@@ -51,7 +52,8 @@ try {
     $informes = $stmt->fetchAll();
 
 } catch (Throwable $e) {
-    $pageError = 'Error al cargar informes: ' . $e->getMessage();
+    error_log('PREVERIX [informes]: ' . $e->getMessage());
+    $pageError = ERROR_GENERICO_HTML;
 }
 
 require __DIR__ . '/includes/header.php';

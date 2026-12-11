@@ -31,6 +31,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/includes/error_handler.php';
 require_once __DIR__ . '/plan/validar_plan.php';
 
 start_app_session();
@@ -221,13 +222,14 @@ if (in_array($action, ['validar', 'aceptar'], true) && empty($errores)) {
                         if ($pdo->inTransaction()) {
                             $pdo->rollBack();
                         }
-                        $errores[] = 'Error al guardar en la base de datos: ' . $e->getMessage();
+                        $errores[] = ERROR_GENERICO_HTML;
                         $preview   = null;
                     }
                 }
             }
         } catch (Throwable $e) {
-            $errores[] = 'Error de conexión a la base de datos: ' . $e->getMessage();
+            error_log('PREVERIX [plan]: ' . $e->getMessage());
+            $errores[] = ERROR_GENERICO_HTML;
         }
     }
 }

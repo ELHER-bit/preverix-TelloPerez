@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/includes/error_handler.php';
 
 start_app_session();
 
@@ -103,7 +104,7 @@ if (!is_string($type) || !in_array($type, ['cargo', 'persona', 'organizacion'], 
     } catch (RuntimeException $exception) {
         error_log('PREVERIX: configuración de base inválida: ' . $exception->getMessage());
         http_response_code(500);
-        $errorMessage = $exception->getMessage();
+        $errorMessage = ERROR_GENERICO_HTML;
     }
 }
 

@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/includes/error_handler.php';
 require_once __DIR__ . '/includes/gemini.php';
 require_once __DIR__ . '/includes/extraction_flow.php';
 require_once __DIR__ . '/verificador/procesar.php';
@@ -167,7 +168,8 @@ try {
                     );
                     $extractionResult = array_merge($apiResult, $processingResult);
                 } catch (RuntimeException $exception) {
-                    $extractErrors['_form'] = $exception->getMessage();
+                    error_log('PREVERIX [extraer]: ' . $exception->getMessage());
+                    $extractErrors['_form'] = ERROR_GENERICO_HTML;
                 }
             }
         } else {
@@ -175,9 +177,11 @@ try {
         }
     }
 } catch (PDOException $exception) {
+    error_log('PREVERIX [extraer]: PDOException — ' . $exception->getMessage());
     $pageError = 'No fue posible acceder a las fuentes. Revisa app/config.php y que MySQL esté iniciado.';
 } catch (RuntimeException $exception) {
-    $pageError = $exception->getMessage();
+    error_log('PREVERIX [extraer]: RuntimeException — ' . $exception->getMessage());
+    $pageError = ERROR_GENERICO_HTML;
 }
 
 if ($selectedSource === null && $selectedSourceId !== ''

@@ -1,6 +1,7 @@
 <?php
 require_once dirname(__DIR__) . '/includes/functions.php';
 require_once dirname(__DIR__) . '/includes/db.php';
+require_once dirname(__DIR__) . '/includes/error_handler.php';
 require_once dirname(__DIR__) . '/auditor/auditor.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -73,7 +74,7 @@ try {
     error_log('PREVERIX: configuración de base inválida: ' . $exception->getMessage());
     http_response_code(500);
     echo json_encode(
-        ['error' => $exception->getMessage()],
+        ['error' => ERROR_GENERICO_API],
         JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
     );
 }

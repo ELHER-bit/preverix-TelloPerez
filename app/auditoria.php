@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/includes/error_handler.php';
 require_once __DIR__ . '/auditor/auditor.php';
 
 start_app_session();
@@ -57,7 +58,7 @@ try {
 } catch (RuntimeException $exception) {
     error_log('PREVERIX: configuración de base inválida: ' . $exception->getMessage());
     http_response_code(500);
-    $pageError = $exception->getMessage();
+    $pageError = ERROR_GENERICO_HTML;
 }
 
 require __DIR__ . '/includes/header.php';

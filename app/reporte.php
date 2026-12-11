@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/includes/error_handler.php';
 require_once __DIR__ . '/auditor/auditor.php';
 
 start_app_session();
@@ -108,7 +109,8 @@ if ($pageError === null) {
             }
         }
     } catch (Throwable $e) {
-        $pageError = 'Error al cargar datos: ' . $e->getMessage();
+        error_log('PREVERIX [reporte]: ' . $e->getMessage());
+        $pageError = ERROR_GENERICO_HTML;
     }
 }
 

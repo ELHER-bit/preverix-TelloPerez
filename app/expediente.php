@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/includes/error_handler.php';
 
 start_app_session();
 
@@ -49,7 +50,7 @@ try {
     $pageError = 'No fue posible cargar los datos de la ficha. Revisa la conexión local a la base de datos.';
 } catch (RuntimeException $exception) {
     error_log('PREVERIX: configuración de base inválida: ' . $exception->getMessage());
-    $pageError = $exception->getMessage();
+    $pageError = ERROR_GENERICO_HTML;
 }
 
 if ($databaseReady && $isPost) {

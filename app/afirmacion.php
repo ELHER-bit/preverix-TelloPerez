@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/includes/error_handler.php';
 
 start_app_session();
 
@@ -451,7 +452,8 @@ try {
                     if ($pdo->inTransaction()) {
                         $pdo->rollBack();
                     }
-                    $formErrors['_form'] = $exception->getMessage();
+                    error_log('PREVERIX [afirmacion]: RuntimeException — ' . $exception->getMessage());
+                    $formErrors['_form'] = ERROR_GENERICO_HTML;
                 }
             }
         }
@@ -463,7 +465,7 @@ try {
 } catch (RuntimeException $exception) {
     error_log('PREVERIX: configuración de base inválida: ' . $exception->getMessage());
     http_response_code(500);
-    $pageError = $exception->getMessage();
+    $pageError = ERROR_GENERICO_HTML;
 }
 
 require __DIR__ . '/includes/header.php';

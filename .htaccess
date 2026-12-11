@@ -1,0 +1,4 @@
+﻿RewriteEngine On
+RewriteRule (^|/)\. - [F,L]
+RewriteRule ^(prompts|database|docs|mcp|n8n|tests|tools)/ - [F,L]
+RedirectMatch 403 \.(env|example|sql|md|sh|log|json|xml|lock|bak)$
