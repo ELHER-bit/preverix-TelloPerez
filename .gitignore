@@ -12,4 +12,4 @@ tmp/
 .DS_Store
 Thumbs.db
 __pycache__/
-.venv/
+tools/phpunit.phar

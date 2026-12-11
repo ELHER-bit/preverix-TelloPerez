@@ -31,6 +31,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/plan/validar_plan.php';
 
 start_app_session();
 
@@ -55,25 +56,8 @@ $flashSuccess = take_flash('plan_success');
    CONSTANTES DE VALIDACIÓN
    ═══════════════════════════════════════════════════════════════════════════ */
 
-const PERTINENCIAS_VALIDAS = ['alta', 'media', 'baja'];
-
-const CONFIANZAS_VALIDAS = [
-    'Confirmado por el cliente',
-    'Declarado por el profesional',
-    'Corroborado por fuentes independientes',
-    'Reportado por tercero',
-    'Sugerido por PREVERIX',
-    'Pendiente o en conflicto',
-    'Validado por el usuario',
-];
-
-const ADVERTENCIA_EXACTA = 'El plan no garantiza una solicitud de cotización.';
-
-const PASO_CLAVES = [
-    'paso', 'accion', 'cargo_o_canal',
-    'pertinencia', 'confianza',
-    'afirmaciones_citadas', 'es_verificacion', 'simulado',
-];
+// Las constantes PLAN_PERTINENCIAS, PLAN_CONFIANZAS, PLAN_ADVERTENCIA_EXACTA
+// y PLAN_PASO_CLAVES están definidas en app/plan/validar_plan.php.
 
 /* ═══════════════════════════════════════════════════════════════════════════
    FUNCIONES DE VALIDACIÓN
@@ -81,39 +65,25 @@ const PASO_CLAVES = [
 
 function strip_json_fences(string $text): string
 {
-    $text = trim($text);
-    if (preg_match('/^```(?:json)?\s*([\s\S]*?)\s*```$/i', $text, $m)) {
-        return trim($m[1]);
-    }
-    return $text;
+    return plan_limpiar_cercas($text);
 }
 
 /**
- * Valida el plan con el esquema oficial (sección 4.3).
- * Devuelve [] si todo está bien; array de mensajes si hay errores.
- * Rellena $resolvedRows con los pasos enriquecidos para la vista previa.
+ * Valida la estructura del plan Y la coherencia con la BD.
+ * Delega la validación estructural pura a plan_validar_estructura().
+ * Las comprobaciones contra MySQL (expediente_id, AF-NNNN) se hacen aquí.
  */
 function validate_plan_oficial(array $plan, PDO $pdo, array &$resolvedRows): array
 {
-    $errors = [];
-
-    /* ── 1. Claves raíz ──────────────────────────────────────────────────── */
-    foreach (['expediente_id', 'plan_r01', 'vacios_que_limitan_el_plan', 'advertencia'] as $key) {
-        if (!array_key_exists($key, $plan)) {
-            $errors[] = "Falta la clave raíz obligatoria «{$key}».";
-        }
-    }
+    /* ── Validación estructural pura (sin BD) ──────────────────────────── */
+    $pasosLimpios = [];
+    $errors = plan_validar_estructura($plan, $pasosLimpios);
     if (!empty($errors)) {
         return $errors;
     }
 
-    /* ── 2. expediente_id ────────────────────────────────────────────────── */
+    /* ── Verificar expediente_id en BD ──────────────────────────────────── */
     $expId = $plan['expediente_id'];
-    if (!is_int($expId) || $expId <= 0) {
-        $errors[] = '«expediente_id» debe ser un entero positivo (recibido: ' . json_encode($expId) . ').';
-        return $errors;
-    }
-
     $stmtExp = $pdo->prepare(
         'SELECT e.expediente_id, o.organizacion_id, o.razon_social
            FROM expediente e
@@ -123,34 +93,11 @@ function validate_plan_oficial(array $plan, PDO $pdo, array &$resolvedRows): arr
     $stmtExp->execute([$expId]);
     $expRow = $stmtExp->fetch();
     if (!$expRow) {
-        $errors[] = "El expediente_id {$expId} no existe en la base de datos.";
-        return $errors;
+        return ["El expediente_id {$expId} no existe en la base de datos."];
     }
     $orgId = (int) $expRow['organizacion_id'];
 
-    /* ── 3. advertencia exacta ───────────────────────────────────────────── */
-    if ($plan['advertencia'] !== ADVERTENCIA_EXACTA) {
-        $errors[] = '«advertencia» debe ser exactamente: "' . ADVERTENCIA_EXACTA . '" '
-            . '(recibido: ' . json_encode($plan['advertencia']) . ').';
-    }
-
-    /* ── 4. vacios_que_limitan_el_plan: lista (puede ser vacía) ─────────── */
-    if (!is_array($plan['vacios_que_limitan_el_plan'])) {
-        $errors[] = '«vacios_que_limitan_el_plan» debe ser una lista (array JSON).';
-    }
-
-    /* ── 5. plan_r01: lista de 5 a 8 objetos ────────────────────────────── */
-    $pasos = $plan['plan_r01'];
-    if (!is_array($pasos) || array_keys($pasos) !== range(0, count($pasos) - 1)) {
-        $errors[] = '«plan_r01» debe ser una lista (array JSON).';
-        return $errors;
-    }
-    $numPasos = count($pasos);
-    if ($numPasos < 5 || $numPasos > 8) {
-        $errors[] = "«plan_r01» debe tener entre 5 y 8 pasos (tiene {$numPasos}).";
-    }
-
-    /* ── 6. Consulta reutilizable para AF-NNNN ───────────────────────────── */
+    /* ── Verificar cada AF-NNNN en BD ───────────────────────────────────── */
     $stmtAf = $pdo->prepare(
         'SELECT afirmacion_id, estado_evidencia
            FROM afirmacion
@@ -161,83 +108,13 @@ function validate_plan_oficial(array $plan, PDO $pdo, array &$resolvedRows): arr
 
     $resolvedRows = [];
 
-    foreach ($pasos as $i => $paso) {
+    foreach ($pasosLimpios as $i => $paso) {
         $num = $i + 1;
-
-        if (!is_array($paso)) {
-            $errors[] = "El paso #{$num} no es un objeto.";
-            continue;
-        }
-
-        /* 6a. Las 8 claves obligatorias */
-        $clavesAusentes = [];
-        foreach (PASO_CLAVES as $key) {
-            if (!array_key_exists($key, $paso)) {
-                $clavesAusentes[] = $key;
-            }
-        }
-        if (!empty($clavesAusentes)) {
-            $errors[] = "Paso #{$num}: faltan las claves «" . implode('», «', $clavesAusentes) . "».";
-            $resolvedRows[] = $paso + ['_af_resueltas' => []];
-            continue;
-        }
-
-        /* 6b. paso: entero positivo */
-        if (!is_int($paso['paso']) || $paso['paso'] <= 0) {
-            $errors[] = "Paso #{$num}: «paso» debe ser un entero positivo.";
-        }
-
-        /* 6c. accion ≤ 255 caracteres */
-        if (!is_string($paso['accion']) || mb_strlen($paso['accion'], 'UTF-8') > 255) {
-            $errors[] = "Paso #{$num}: «accion» debe ser una cadena de hasta 255 caracteres.";
-        }
-
-        /* 6d. cargo_o_canal: string no vacío */
-        if (!is_string($paso['cargo_o_canal']) || trim($paso['cargo_o_canal']) === '') {
-            $errors[] = "Paso #{$num}: «cargo_o_canal» debe ser una cadena no vacía.";
-        }
-
-        /* 6e. pertinencia: solo alta | media | baja */
-        if (!in_array($paso['pertinencia'], PERTINENCIAS_VALIDAS, true)) {
-            $errors[] = "Paso #{$num}: «pertinencia» debe ser \"alta\", \"media\" o \"baja\" "
-                . '(recibido: ' . json_encode($paso['pertinencia']) . ').';
-        }
-
-        /* 6f. confianza: uno de los 7 estados de evidencia exactos */
-        if (!in_array($paso['confianza'], CONFIANZAS_VALIDAS, true)) {
-            $errors[] = "Paso #{$num}: «confianza» debe ser uno de los 7 estados de evidencia del sistema "
-                . '(recibido: ' . json_encode($paso['confianza']) . ').';
-        }
-
-        /* 6g. pertinencia y confianza no deben contener el valor del otro campo */
-        if (in_array($paso['pertinencia'], CONFIANZAS_VALIDAS, true)) {
-            $errors[] = "Paso #{$num}: «pertinencia» contiene un estado de evidencia; los campos están mezclados.";
-        }
-        if (in_array($paso['confianza'], PERTINENCIAS_VALIDAS, true)) {
-            $errors[] = "Paso #{$num}: «confianza» contiene un valor de pertinencia; los campos están mezclados.";
-        }
-
-        /* 6h. es_verificacion y simulado: booleanos */
-        if (!is_bool($paso['es_verificacion'])) {
-            $errors[] = "Paso #{$num}: «es_verificacion» debe ser un booleano (true o false).";
-        }
-        if (!is_bool($paso['simulado'])) {
-            $errors[] = "Paso #{$num}: «simulado» debe ser un booleano (true o false).";
-        }
-
-        /* 6i. afirmaciones_citadas: lista no vacía, códigos AF-NNNN existentes en BD */
-        $citadas = $paso['afirmaciones_citadas'];
-        if (!is_array($citadas) || count($citadas) === 0) {
-            $errors[] = "Paso #{$num}: «afirmaciones_citadas» debe ser una lista no vacía.";
-            $resolvedRows[] = $paso + ['_af_resueltas' => []];
-            continue;
-        }
-
         $afResueltas = [];
-        foreach ($citadas as $codigo) {
-            if (!is_string($codigo) || !preg_match('/^AF-\d{4}$/', $codigo)) {
-                $errors[] = "Paso #{$num}: el código " . json_encode($codigo) . " no tiene el formato AF-NNNN.";
-                continue;
+
+        foreach (($paso['afirmaciones_citadas'] ?? []) as $codigo) {
+            if (!preg_match('/^AF-\d{4}$/', (string) $codigo)) {
+                continue; // ya reportado por plan_validar_estructura
             }
             $afId = (int) substr($codigo, 3);
             $stmtAf->execute([$afId, $orgId]);
@@ -247,9 +124,9 @@ function validate_plan_oficial(array $plan, PDO $pdo, array &$resolvedRows): arr
                     . "(o no pertenece a esta organización, o está marcado como histórico).";
             } else {
                 $afResueltas[] = [
-                    'codigo'            => $codigo,
-                    'af_id'             => $afId,
-                    'estado_evidencia'  => $afRow['estado_evidencia'],
+                    'codigo'           => $codigo,
+                    'af_id'            => $afId,
+                    'estado_evidencia' => $afRow['estado_evidencia'],
                 ];
             }
         }
